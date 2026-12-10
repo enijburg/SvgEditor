@@ -61,7 +61,7 @@ public abstract class SvgElement
         return (nx, ny, Math.Abs(w * sx), Math.Abs(h * sy));
     }
 
-    internal static bool TryExtractPathEndpoints(string pathData, out double startX, out double startY, out double endX, out double endY)
+    public static bool TryExtractPathEndpoints(string pathData, out double startX, out double startY, out double endX, out double endY)
     {
         startX = startY = endX = endY = 0;
         if (string.IsNullOrWhiteSpace(pathData)) return false;

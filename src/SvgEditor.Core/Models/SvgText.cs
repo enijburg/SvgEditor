@@ -22,7 +22,7 @@ public sealed class SvgText : SvgElement
     /// The ID of a <see cref="SvgLine"/> element whose geometry this text follows via its
     /// <c>path</c> attribute.  Backed by the <c>data-line-id</c> SVG attribute.
     /// When set, <see cref="WithResize"/> leaves the text's coordinates unchanged because
-    /// the <c>path</c> attribute (updated by <see cref="ResizeElement.ResizeElementHandler"/>)
+    /// the <c>path</c> attribute (updated by the application resize operation)
     /// determines the text layout position.
     /// </summary>
     public string? LinkedLineId => Attributes.GetValueOrDefault("data-line-id");

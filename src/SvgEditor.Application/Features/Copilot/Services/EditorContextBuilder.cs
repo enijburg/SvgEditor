@@ -1,5 +1,5 @@
 using SvgEditor.Web.Features.Canvas.Models;
-using SvgEditor.Web.Features.Copilot.Models;
+using SvgEditor.Api.Contracts;
 
 namespace SvgEditor.Web.Features.Copilot.Services;
 
@@ -11,23 +11,23 @@ public sealed class EditorContextBuilder(EditorState editorState)
 
     public void IncrementVersion() => Interlocked.Increment(ref _version);
 
-    public CopilotEditorContext Build()
+    public EditorContext Build()
     {
         var doc = editorState.Document;
         if (doc is null)
         {
-            return new CopilotEditorContext
+            return new EditorContext
             {
                 DocumentId = "current",
                 DocumentVersion = CurrentVersion,
-                Canvas = new CopilotCanvasSize { Width = 0, Height = 0 },
+                Canvas = new CanvasSize { Width = 0, Height = 0 },
                 Selection = [],
                 Elements = []
             };
         }
 
         var selectedIds = editorState.SelectedElementIds.ToList();
-        var elements = new List<CopilotElementSummary>();
+        var elements = new List<ElementSummary>();
 
         foreach (var id in selectedIds)
         {
@@ -38,20 +38,20 @@ public sealed class EditorContextBuilder(EditorState editorState)
             }
         }
 
-        return new CopilotEditorContext
+        return new EditorContext
         {
             DocumentId = "current",
             DocumentVersion = CurrentVersion,
-            Canvas = new CopilotCanvasSize { Width = doc.Width, Height = doc.Height },
+            Canvas = new CanvasSize { Width = doc.Width, Height = doc.Height },
             Selection = selectedIds,
             Elements = elements
         };
     }
 
-    private static CopilotElementSummary MapElement(SvgElement element)
+    private static ElementSummary MapElement(SvgElement element)
     {
         var bbox = element.GetBoundingBox();
-        return new CopilotElementSummary
+        return new ElementSummary
         {
             Id = element.Id,
             Type = element.Tag,

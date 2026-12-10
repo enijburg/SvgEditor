@@ -1,5 +1,5 @@
 @using SvgEditor.Web.Features.Canvas.Models
-@using SvgEditor.Web.Features.Copilot.Models
+@using SvgEditor.Api.Contracts
 @using SvgEditor.Web.Features.Copilot.Services
 @inject CopilotApiClient ApiClient
 @inject EditorContextBuilder ContextBuilder
@@ -51,10 +51,10 @@
                     @foreach (var cmd in _planResponse.Commands)
                     {
                         <div class="copilot-command">
-                            <span class="command-type">@cmd.Type</span>
-                            @if (cmd.ElementId is not null)
+                            <span class="command-type">@CommandName(cmd)</span>
+                            @if (CommandTarget(cmd) is { } target)
                             {
-                                <span class="command-target">→ @cmd.ElementId</span>
+                                <span class="command-target">→ @target</span>
                             }
                         </div>
                     }
@@ -101,13 +101,24 @@
 </div>
 
 @code {
+    private static string CommandName(SvgCommand command) =>
+        command.GetType().Name.Replace("Command", "", StringComparison.Ordinal);
+
+    private static string? CommandTarget(SvgCommand command) => command switch
+    {
+        SetFillCommand fill => fill.ElementId,
+        SetStrokeCommand stroke => stroke.ElementId,
+        MoveElementCommand move => move.ElementId,
+        _ => null
+    };
+
     private string _prompt = "";
     private bool _isLoading;
     private bool _isApplying;
     private string? _errorMessage;
-    private CopilotPlanResponse? _planResponse;
-    private CopilotApplyResponse? _applyResult;
-    private CopilotEditorContext? _planContext;
+    private PlanResponse? _planResponse;
+    private ApplyResponse? _applyResult;
+    private EditorContext? _planContext;
 
     private async Task OnKeyDown(KeyboardEventArgs e)
     {
@@ -127,7 +138,7 @@
         try
         {
             _planContext = ContextBuilder.Build();
-            var request = new CopilotPlanRequest
+            var request = new PlanRequest
             {
                 Prompt = _prompt,
                 Context = _planContext
@@ -157,7 +168,7 @@
         try
         {
             // Server-side validation
-            var applyRequest = new CopilotApplyRequest
+            var applyRequest = new ApplyRequest
             {
                 Commands = _planResponse.Commands,
                 DocumentVersion = _planContext.DocumentVersion,
@@ -168,7 +179,7 @@
 
             if (serverResult is null || !serverResult.Success)
             {
-                _applyResult = serverResult ?? new CopilotApplyResponse
+                _applyResult = serverResult ?? new ApplyResponse
                 {
                     Success = false,
                     Message = "Server returned an empty response.",

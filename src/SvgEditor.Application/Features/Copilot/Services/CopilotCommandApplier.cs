@@ -1,7 +1,7 @@
 using System.Globalization;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Features.Canvas.UpdateElement;
-using SvgEditor.Web.Features.Copilot.Models;
+using SvgEditor.Api.Contracts;
 using SvgEditor.Web.Features.History.PushHistory;
 using SvgEditor.Web.Features.Styling.UpdateStyle;
 using SvgEditor.Web.Shared.Mediator;
@@ -18,7 +18,7 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
     private const int ArrowheadWidth = 10;
     private const int ArrowheadHeight = 7;
 
-    public async Task ApplyCommandsAsync(IReadOnlyList<CopilotCommand> commands, string description)
+    public async Task ApplyCommandsAsync(IReadOnlyList<SvgCommand> commands, string description)
     {
         if (editorState.Document is null)
             return;
@@ -32,23 +32,20 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
         }
     }
 
-    private async Task ApplyCommandAsync(CopilotCommand command)
+    private async Task ApplyCommandAsync(SvgCommand command)
     {
-        switch (command.Type)
+        switch (command)
         {
-            case "SetFill" when command.ElementId is not null && command.Fill is not null:
-                await mediator.Send(new UpdateFillColorCommand([command.ElementId], command.Fill));
+            case SetFillCommand fill:
+                await mediator.Send(new UpdateFillColorCommand([fill.ElementId], fill.Fill));
                 break;
 
-            case "SetStroke" when command.ElementId is not null && command.Stroke is not null:
-                var element = editorState.Document?.FindById(command.ElementId);
+            case SetStrokeCommand stroke:
+                var element = editorState.Document?.FindById(stroke.ElementId);
                 if (element is not null && editorState.Document is not null)
                 {
-                    element.Attributes["stroke"] = command.Stroke;
-                    if (command.Width.HasValue)
-                    {
-                        element.Attributes["stroke-width"] = command.Width.Value.ToString(CultureInfo.InvariantCulture);
-                    }
+                    element.Attributes["stroke"] = stroke.Stroke;
+                    element.Attributes["stroke-width"] = stroke.Width.ToString(CultureInfo.InvariantCulture);
 
                     // Update marker colors (arrowheads) to match the new stroke color
                     var markerIds = new HashSet<string>(StringComparer.Ordinal);
@@ -56,7 +53,7 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
                     if (markerIds.Count > 0)
                     {
                         var sharedMarkerIds = UpdateFillColorHandler.FindSharedMarkerIds(
-                            editorState.Document.Elements, markerIds, [command.ElementId]);
+                            editorState.Document.Elements, markerIds, [stroke.ElementId]);
 
                         if (sharedMarkerIds.Count > 0)
                         {
@@ -65,18 +62,18 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
                             UpdateFillColorHandler.RemapMarkerReferences(element, idMapping);
 
                             var clonedIds = new HashSet<string>(idMapping.Values, StringComparer.Ordinal);
-                            UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, clonedIds, command.Stroke);
+                            UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, clonedIds, stroke.Stroke);
 
                             var exclusiveIds = new HashSet<string>(
                                 markerIds.Except(sharedMarkerIds), StringComparer.Ordinal);
                             if (exclusiveIds.Count > 0)
                             {
-                                UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, exclusiveIds, command.Stroke);
+                                UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, exclusiveIds, stroke.Stroke);
                             }
                         }
                         else
                         {
-                            UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, markerIds, command.Stroke);
+                            UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, markerIds, stroke.Stroke);
                         }
                     }
 
@@ -85,30 +82,33 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
 
                 break;
 
-            case "MoveElement" when command.ElementId is not null:
-                await mediator.Send(new UpdateElementCommand(command.ElementId, command.Dx ?? 0, command.Dy ?? 0));
+            case MoveElementCommand move:
+                await mediator.Send(new UpdateElementCommand(move.ElementId, move.Dx, move.Dy));
                 break;
 
-            case "MoveSelection":
+            case MoveSelectionCommand selection:
                 var selectedIds = editorState.SelectedElementIds;
                 if (selectedIds.Count > 0)
                 {
-                    await mediator.Send(new UpdateMultipleElementsCommand(selectedIds, command.Dx ?? 0, command.Dy ?? 0));
+                    await mediator.Send(new UpdateMultipleElementsCommand(selectedIds, selection.Dx, selection.Dy));
                 }
 
                 break;
 
-            case "AlignSelection":
-                ApplyAlignment(command.Alignment ?? "center");
+            case AlignSelectionCommand align:
+                ApplyAlignment(align.Alignment);
                 break;
 
-            case "AddArrowBetweenSelection" when command.SourceElementId is not null && command.TargetElementId is not null:
-                ApplyAddArrowBetweenSelection(command.SourceElementId, command.TargetElementId, command.Stroke, command.Width, command.StrokeDashArray, command.SourceAnchor, command.TargetAnchor);
+            case AddArrowBetweenSelectionCommand arrow:
+                ApplyAddArrowBetweenSelection(arrow.SourceElementId, arrow.TargetElementId, arrow.Stroke, arrow.StrokeWidth, arrow.StrokeDashArray, arrow.SourceAnchor, arrow.TargetAnchor);
                 break;
 
-            case "PlaceTextOnLine" when command.LineElementId is not null && command.TextElementId is not null:
-                ApplyPlaceTextOnLine(command.LineElementId, command.TextElementId);
+            case PlaceTextOnLineCommand label:
+                ApplyPlaceTextOnLine(label.LineElementId, label.TextElementId);
                 break;
+
+            default:
+                throw new InvalidOperationException("Unsupported SVG command.");
         }
     }
 

@@ -1,4 +1,3 @@
-using System.Reflection;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using SvgEditor.Web;
@@ -14,7 +13,8 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-var assembly = Assembly.GetExecutingAssembly();
+// Application owns the editing slices. Scan its assembly, not the Blazor host.
+var assembly = typeof(EditorState).Assembly;
 
 builder.Services.AddMediator(assembly);
 builder.Services.AddValidators(assembly);

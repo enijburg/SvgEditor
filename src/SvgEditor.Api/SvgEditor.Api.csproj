@@ -5,7 +5,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\SvgEditor.ServiceDefaults\SvgEditor.ServiceDefaults.csproj" />
+    <ProjectReference Include="../SvgEditor.ServiceDefaults/SvgEditor.ServiceDefaults.csproj" />
+    <ProjectReference Include="../SvgEditor.Contracts/SvgEditor.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,5 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
-
 namespace SvgEditor.Web.Shared.Mediator;
 
 public sealed class Mediator(IServiceProvider serviceProvider) : IMediator

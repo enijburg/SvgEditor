@@ -1,5 +1,5 @@
 using SvgEditor.Web.Features.Canvas.Models;
-using SvgEditor.Web.Features.Copilot.Models;
+using SvgEditor.Api.Contracts;
 using SvgEditor.Web.Features.Copilot.Services;
 using SvgEditor.Web.Shared.Mediator;
 
@@ -44,7 +44,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "SetStroke", ElementId = "l1", Stroke = "#00ff00", Width = 3.0 }
+            new SetStrokeCommand { ElementId = "l1", Stroke = "#00ff00", Width = 3.0 }
         ], "test");
 
         var updatedLine = state.Document!.FindById("l1")!;
@@ -76,7 +76,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "SetStroke", ElementId = "l1", Stroke = "#ff0000", Width = 2.0 }
+            new SetStrokeCommand { ElementId = "l1", Stroke = "#ff0000", Width = 2.0 }
         ], "test");
 
         Assert.AreEqual("#ff0000", state.Document!.FindById("l1")!.Attributes["stroke"]);
@@ -119,7 +119,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "SetStroke", ElementId = "l1", Stroke = "#00ff00", Width = 2.0 }
+            new SetStrokeCommand { ElementId = "l1", Stroke = "#00ff00", Width = 2.0 }
         ], "test");
 
         // line1 should reference a cloned marker
@@ -164,7 +164,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "AddArrowBetweenSelection", SourceElementId = "r1", TargetElementId = "r2" }
+            new AddArrowBetweenSelectionCommand { SourceElementId = "r1", TargetElementId = "r2" }
         ], "test arrow");
 
         var doc = state.Document!;
@@ -209,7 +209,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "AddArrowBetweenSelection", SourceElementId = "r1", TargetElementId = "nonexistent" }
+            new AddArrowBetweenSelectionCommand { SourceElementId = "r1", TargetElementId = "nonexistent" }
         ], "test arrow");
 
         // Document should be unchanged
@@ -334,13 +334,12 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand
+            new AddArrowBetweenSelectionCommand
             {
-                Type = "AddArrowBetweenSelection",
                 SourceElementId = "r1",
                 TargetElementId = "r2",
                 Stroke = "#000000",
-                Width = 3.0,
+                StrokeWidth = 3.0,
                 StrokeDashArray = "8 4"
             }
         ], "test dashed arrow");
@@ -429,9 +428,8 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand
+            new AddArrowBetweenSelectionCommand
             {
-                Type = "AddArrowBetweenSelection",
                 SourceElementId = "r1",
                 TargetElementId = "r2",
                 SourceAnchor = "border",
@@ -588,7 +586,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "PlaceTextOnLine", LineElementId = "l1", TextElementId = "t1" }
+            new PlaceTextOnLineCommand { LineElementId = "l1", TextElementId = "t1" }
         ], "place text on line");
 
         var updatedText = (SvgText)state.Document!.FindById("t1")!;
@@ -624,7 +622,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "PlaceTextOnLine", LineElementId = "p1", TextElementId = "t1" }
+            new PlaceTextOnLineCommand { LineElementId = "p1", TextElementId = "t1" }
         ], "place text on arrow");
 
         var updatedText = (SvgText)state.Document!.FindById("t1")!;
@@ -657,7 +655,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "PlaceTextOnLine", LineElementId = "r1", TextElementId = "t1" }
+            new PlaceTextOnLineCommand { LineElementId = "r1", TextElementId = "t1" }
         ], "place text on rect (noop)");
 
         // Rect is not a line or path, so the text should not be modified
@@ -693,7 +691,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "PlaceTextOnLine", LineElementId = "l1", TextElementId = "t1" }
+            new PlaceTextOnLineCommand { LineElementId = "l1", TextElementId = "t1" }
         ], "align text along 45-degree arrow");
 
         var updatedText = (SvgText)state.Document!.FindById("t1")!;
@@ -746,7 +744,7 @@ public sealed class CopilotCommandApplierTests
 
         await applier.ApplyCommandsAsync(
         [
-            new CopilotCommand { Type = "PlaceTextOnLine", LineElementId = "p1", TextElementId = "t1" }
+            new PlaceTextOnLineCommand { LineElementId = "p1", TextElementId = "t1" }
         ], "place text on arrow path");
 
         var updatedText = (SvgText)state.Document!.FindById("t1")!;

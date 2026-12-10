@@ -1,5 +1,8 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/SvgEditor.Core/SvgEditor.Core.csproj" />
+    <Project Path="src/SvgEditor.Application/SvgEditor.Application.csproj" />
+    <Project Path="src/SvgEditor.Contracts/SvgEditor.Contracts.csproj" />
     <Project Path="src/SvgEditor.Web/SvgEditor.Web.csproj" />
     <Project Path="src/SvgEditor.Api/SvgEditor.Api.csproj" />
     <Project Path="src/SvgEditor.AppHost/SvgEditor.AppHost.csproj" />

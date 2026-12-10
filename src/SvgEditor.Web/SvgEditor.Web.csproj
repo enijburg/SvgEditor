@@ -11,6 +11,12 @@
     <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../SvgEditor.Core/SvgEditor.Core.csproj" />
+    <ProjectReference Include="../SvgEditor.Application/SvgEditor.Application.csproj" />
+    <ProjectReference Include="../SvgEditor.Contracts/SvgEditor.Contracts.csproj" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(RuntimeIdentifier)' != 'browser-wasm'">
     <ProjectReference Include="..\SvgEditor.ServiceDefaults\SvgEditor.ServiceDefaults.csproj" />
   </ItemGroup>
