@@ -8,7 +8,7 @@ rules before proposing or committing changes.
 
 ## 1. Project Purpose
 
-**SvgEditor** is a .NET 10 Blazor WebAssembly application for creating and editing SVG graphics
+**SvgEditor** is a .NET 11 Blazor WebAssembly application for creating and editing SVG graphics
 in the browser. Core capabilities include:
 
 - Interactive canvas with element selection, move, resize, and rotate
@@ -218,3 +218,12 @@ Use fresh contexts, actual UI/file/pointer/keyboard interactions, synthetic
 documents, bounded waits and no real Copilot credentials. Capture screenshots,
 traces and diagnostics. Do not bypass production interaction paths or silently
 skip browser phases. Keep Coverlet unit coverage separate from acceptance.
+
+## Platform baseline (ADR-016)
+
+All projects inherit `net11.0`; keep SDK and package versions centralized.
+Use `Microsoft.NET.Sdk` plus the Aspire 17 hosting packages in AppHost, with
+path-based `AddDotnetProject` registrations and a pinned CLI bundle. Do not
+reintroduce legacy AppHost SDK, generated Projects types or resource-only
+ProjectReferences. Keep warnings and dependency audit enabled. Verify the
+full solution and browser suite after package changes.

@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -9,13 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Explicit security floor above the minimum required by StreamJsonRpc. -->
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <!-- Retain the audited serialization floor. -->
     <PackageReference Include="MessagePack" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\SvgEditor.Api\SvgEditor.Api.csproj" />
-    <ProjectReference Include="..\SvgEditor.Web\SvgEditor.Web.csproj" />
   </ItemGroup>
 
 </Project>

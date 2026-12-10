@@ -35,3 +35,10 @@ client behavior; API integration tests independently cover authorization and
 tickets. Live CLI behavior remains unverified. The static-file test host
 does not establish production reverse-proxy behavior. Input is serialized
 but not coalesced; performance with large documents remains unmeasured.
+
+## Acceptance evidence
+
+Revision 7f577239: Windows session 20261210-200214168 passed all 15 phases,
+340 Web tests, 93 API tests and 12 Chromium cases (445 total). Linux CI
+session 20261210-200221504 passed the same complete suite. Run 48635089175.
+The platform migration requires fresh acceptance against net11.0.

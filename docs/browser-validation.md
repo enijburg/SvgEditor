@@ -52,3 +52,8 @@ platforms use an in-memory key. No machine trust-store modification is needed.
 The test context remains isolated. The pointer coordinate frame is captured
 at gesture start so selection-induced layout shifts cannot create edits.
 The mediator preserves original handler exception types for rejected imports.
+
+Revision 7f577239 passed all 12 Chromium cases on local Windows and Linux CI.
+The migration to net11.0 requires rerunning the same full suite, without
+skips or changed assertions. The installer path is resolved from the shared
+TargetFramework in Directory.Build.props.

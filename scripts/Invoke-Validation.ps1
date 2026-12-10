@@ -318,7 +318,9 @@ try {
         New-Item -ItemType Directory -Path $env:SVGEDITOR_BROWSER_ARTIFACTS -Force | Out-Null
 
         Invoke-Phase -Name 'browser-install' -Work {
-            $installer = Join-Path $root "tst/SvgEditor.Browser.Tests/bin/$Configuration/net10.0/playwright.ps1"
+            [xml]$buildProps = Get-Content -LiteralPath (Join-Path $root 'Directory.Build.props') -Raw
+            $targetFramework = $buildProps.SelectSingleNode('/Project/PropertyGroup/TargetFramework').InnerText
+            $installer = Join-Path $root "tst/SvgEditor.Browser.Tests/bin/$Configuration/$targetFramework/playwright.ps1"
             if (-not (Test-Path -LiteralPath $installer)) { throw "Playwright installer not found: $installer" }
             $installArguments = @('install')
             if ($IsLinux -and ($InstallBrowserDependencies -or $env:CI -eq 'true')) {

@@ -118,3 +118,16 @@ wrapping the rejected SVG import. Corrected Windows certificate key storage,
 added pinned HTTPS readiness probe, stabilized the pointer gesture coordinate
 frame, and preserved mediator handler exceptions. Added click-only and
 synchronous/faulted-task exception regression cases. Revalidation pending.
+
+Browser validation revision 7f577239: Windows session 20261210-200214168,
+64.09 s, 15/15 phases, 445/445 tests (340 Web, 93 API, 12 Chromium).
+Core line/branch 89.71%/80.25%, Application 91.37%/80.31%, Web 30.70%/29.40%,
+API 83.47%/64.81%, Contracts 95.10%/93.01%. Linux CI session
+20261210-200221504 passed all 445 cases in 128.95 s, run 48635089175.
+Browser validation confirms host TLS, actual interactions, rejected import,
+restricted SVG, persistence, connectors and mocked Copilot approval.
+
+Platform modernization: feature/platform-modernization, all projects net11.0,
+SDK 11.0.101, framework and hosting integration patch updates, Aspire 17.0.1
+path-based resources, updated architecture guardrails and retained browser gates.
+See ADR-016. Full cross-platform validation and live AppHost acceptance pending.

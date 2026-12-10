@@ -1,8 +1,9 @@
 # Solution structure
 
-.NET SDK 11.0.101 builds net10.0 projects; framework modernization is a separate
-workstream. Shared build/package settings live in Directory.Build.props and
-Directory.Packages.props.
+.NET SDK 11.0.101 builds all production and test projects for net11.0.
+Shared build/package settings live in Directory.Build.props and
+Directory.Packages.props. Aspire 17.0.1 uses explicit hosting packages
+rather than the obsolete AppHost SDK.
 
 ## Production projects
 
@@ -14,7 +15,7 @@ Directory.Packages.props.
 | SvgEditor.Web | Blazor UI, safe render projection, browser storage, HTTP client, composition | Application, Core, Contracts, ServiceDefaults (conditional) |
 | SvgEditor.Api | Copilot planning and validation, HTTP host, SDK adapter | Contracts, ServiceDefaults |
 | SvgEditor.ServiceDefaults | Shared hosting and observability defaults | None |
-| SvgEditor.AppHost | Aspire composition | API, Web |
+| SvgEditor.AppHost | Aspire composition of path-based API and Web resources | None (runtime orchestration only) |
 
 Core, Application and Contracts are BCL-only libraries. The application cannot
 reference the browser or server hosts. API and Web share exactly one typed
@@ -50,3 +51,7 @@ HTTPS static-file host serves the published Web bundle; Chromium runs the
 actual UI and JavaScript interop. Browser tests use synthetic SVG and mocked
 Copilot HTTP responses. The mandatory validation script publishes the bundle,
 installs pinned Playwright Chromium, and runs browser tests. See ADR-015.
+
+The AppHost has no compile-time project references. Its resource graph is
+separately checked by `scripts/Test-Architecture.ps1`; the solution build still
+builds every project. Live Aspire readiness is a separate acceptance check.

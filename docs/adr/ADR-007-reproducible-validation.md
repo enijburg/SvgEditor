@@ -66,3 +66,11 @@ Disable animation for CI, redirected output, unavailable thread jobs and explici
 coverage gate, exit-code handling and summary.json. Include a copyable final
 summary (prompt-summary.txt) and a bounded failure-log excerpt. No additional
 pull or WSL phase is introduced by this display change.
+
+## Platform modernization follow-up (ADR-016)
+
+The initial net10.0 baseline above is historical. All projects now inherit
+net11.0, using the existing .NET 11 SDK pin. Aspire 17 uses explicit hosting
+packages and path-based resources. The validation script derives the
+Playwright installer path from the shared target framework. CI no longer
+explicitly installs a second .NET 10 SDK. All audit and evidence gates remain.

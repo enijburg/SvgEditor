@@ -5,10 +5,11 @@ through an ASP.NET Core API.
 
 ## Development
 
-Install .NET SDK 11.0.101 (or a newer patch in the 11.0.1xx feature band),
-the .NET 10 and ASP.NET Core 10 runtimes, and PowerShell 7.
-The current target framework remains `net10.0` until platform modernization.
-The AppHost opts into the Aspire CLI bundle with SDK-paired DNX resolution.
+Install .NET SDK 11.0.101 (or a newer patch in the 11.0.1xx feature band)
+and PowerShell 7. All production and test projects target `net11.0`.
+The AppHost uses Aspire 17.0.1 with the matching DNX-resolved CLI bundle.
+A separate .NET 10 runtime is no longer required by this solution's tests.
+See [ADR-016](docs/adr/ADR-016-platform-modernization.md).
 The normal MSTest suite uses a deterministic Copilot runtime fake and does not
 require GitHub credentials or access to a model. Live Copilot smoke testing is a
 separate acceptance activity.
@@ -42,7 +43,7 @@ Use `-NoProgress` for plain, non-animated output. CI automatically uses plain ou
 Core and Application are platform-independent editing libraries; Contracts owns
 one typed Copilot protocol used by the browser and API. The validation script
 includes the mandatory project dependency graph check and measures Core,
-Application, Web and API coverage separately. See [SolutionStructure.md](SolutionStructure.md).
+Application, Web, API and Contracts coverage separately. See [SolutionStructure.md](SolutionStructure.md).
 
 ## Copilot access
 
