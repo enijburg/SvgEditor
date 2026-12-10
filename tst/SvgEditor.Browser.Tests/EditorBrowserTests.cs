@@ -479,10 +479,15 @@ public sealed class EditorBrowserTests(TestContext testContext)
     {
         await Page.EvaluateAsync("""
             () => {
-                const initialize = window.svgEditorCanvas.initCanvas;
-                window.svgEditorCanvas.initCanvas = (...args) => {
-                    window.svgEditorCanvas.initCanvas = initialize;
-                    throw new Error("Synthetic canvas initialization failure");
+                const canvas = window.svgEditorCanvas;
+                const initialize = canvas.initCanvas;
+                // Blazor caches resolved functions. Keep the same wrapper
+                // and forward later invocations rather than replacing it.
+                window.__canvasInitAttempts = 0;
+                canvas.initCanvas = (...args) => {
+                    if (++window.__canvasInitAttempts === 1)
+                        throw new Error("Synthetic canvas initialization failure");
+                    return Reflect.apply(initialize, canvas, args);
                 };
             }
             """);
@@ -491,10 +496,12 @@ public sealed class EditorBrowserTests(TestContext testContext)
         await alert.WaitForAsync();
         Assert.Contains("Unable to initialize canvas interaction", await alert.InnerTextAsync());
         Assert.IsTrue(await Element("a").IsVisibleAsync());
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__canvasInitAttempts"));
 
         await Button("Retry canvas interaction").ClickAsync();
         await WaitForInputIdleAsync();
         await alert.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+        Assert.AreEqual(2, await Page.EvaluateAsync<int>("() => window.__canvasInitAttempts"));
         await DragAsync(60, 60, 80, 60);
         await WaitNumberAsync(Canvas + " [data-element-id='a']", "x", 50);
         await Button("Undo").ClickAsync();
@@ -510,10 +517,13 @@ public sealed class EditorBrowserTests(TestContext testContext)
         await Page.Locator(".toolbar [role='alert']").WaitForAsync();
         await Page.EvaluateAsync("""
             () => {
-                const confirm = window.svgEditorFile.confirmSourceExport;
-                window.svgEditorFile.confirmSourceExport = () => {
-                    window.svgEditorFile.confirmSourceExport = confirm;
-                    throw new Error("Synthetic confirmation failure");
+                const file = window.svgEditorFile;
+                const confirm = file.confirmSourceExport;
+                window.__exportConfirmationAttempts = 0;
+                file.confirmSourceExport = (...args) => {
+                    if (++window.__exportConfirmationAttempts === 1)
+                        throw new Error("Synthetic confirmation failure");
+                    return Reflect.apply(confirm, file, args);
                 };
             }
             """);
@@ -525,12 +535,14 @@ public sealed class EditorBrowserTests(TestContext testContext)
             """);
         Assert.AreEqual(0, Volatile.Read(ref downloads));
         Assert.IsTrue(await Element("a").IsVisibleAsync());
+        Assert.AreEqual(1, await Page.EvaluateAsync<int>("() => window.__exportConfirmationAttempts"));
 
         Page.Dialog += AcceptDialog;
         try
         {
             var output = await DownloadAsync();
             Assert.Contains("onclick=", output);
+            Assert.AreEqual(2, await Page.EvaluateAsync<int>("() => window.__exportConfirmationAttempts"));
         }
         finally
         {

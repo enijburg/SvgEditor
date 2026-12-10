@@ -139,3 +139,13 @@ initialization/teardown and export confirmation. Corrected these boundaries
 without disabling BL0016, kept storage failures explicit, added recoverable
 canvas initialization and fail-closed export confirmation. Six storage and two
 browser failure-path regression cases added. Revalidation pending.
+
+Platform revision 7026a9fc: Windows session 20261210-201343419 passed 14/15
+phases, warning-free net11.0 build, 346 Web and 93 API cases, all original
+12 browser cases. The two new interop retry cases timed out (451/453 total).
+The ASP.NET Core v11.0.1 JSObject implementation caches resolved invocation
+handlers, so replacing a global function after its first invocation does not
+replace the cached failure wrapper. Corrected the test-only injection to
+throw once and forward later calls through the same wrapper; assert exactly
+two invocations in each recovery case. No production changes or assertion
+relaxation. Revalidation pending.

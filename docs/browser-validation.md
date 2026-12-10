@@ -63,3 +63,12 @@ initialization failure (explicit retry, document preserved) and a failed
 restricted-export confirmation (no download until a successful explicit
 confirmation). They exercise the real interop error-handling paths; the
 injected failures do not replace the ordinary interaction tests.
+
+Fault injection must retain the resolved interop function identity. Blazor's
+JSObject caches invocation handlers (see ASP.NET Core v11.0.1,
+[src/JSInterop/Microsoft.JSInterop.JS/src/src/Microsoft.JSInterop.ts](https://github.com/dotnet/aspnetcore/blob/v11.0.1/src/JSInterop/Microsoft.JSInterop.JS/src/src/Microsoft.JSInterop.ts)).
+The test wrappers throw only on the first invocation and delegate later calls
+to the original function, preserving its receiver. Replacing the global
+property after a failure does not invalidate Blazor's cached handler. The
+recovery tests assert the failure and successful retry, including exact
+invocation counts. No production test hooks are needed.
