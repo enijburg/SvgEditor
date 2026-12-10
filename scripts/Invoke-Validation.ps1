@@ -2,7 +2,8 @@
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$LockedRestore,
-    [switch]$VerifyFormat
+    [switch]$VerifyFormat,
+    [switch]$EnforceCoverage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +31,45 @@ try {
         Invoke-Phase 'format' @('format', 'SvgEditor.slnx', '--verify-no-changes', '--no-restore')
     }
     Invoke-Phase 'build' @('build', 'SvgEditor.slnx', '-c', $Configuration, '--no-restore', '-warnaserror')
-    Invoke-Phase 'test' @('test', 'SvgEditor.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', (Join-Path $session 'tests'))
+    $lockRoot = Join-Path $session 'lockfiles'
+    $lockFiles = Get-ChildItem -Path (Join-Path $root 'src'), (Join-Path $root 'tst') -Recurse -File -Filter 'packages.lock.json'
+    foreach ($lockFile in $lockFiles) {
+        $relative = [IO.Path]::GetRelativePath($root, $lockFile.FullName)
+        $destination = Join-Path $lockRoot $relative
+        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+        Copy-Item -LiteralPath $lockFile.FullName -Destination $destination
+    }
+
+    $targets = @(
+        @{ Name = 'web'; Project = 'tst/SvgEditor.Web.Tests/SvgEditor.Web.Tests.csproj'; Module = 'SvgEditor.Web' },
+        @{ Name = 'api'; Project = 'tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj'; Module = 'SvgEditor.Api' }
+    )
+    $coverageResults = foreach ($target in $targets) {
+        $testDirectory = Join-Path $session ('tests/' + $target.Name)
+        Invoke-Phase ('test-' + $target.Name) @('test', $target.Project, '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $testDirectory, '--settings', (Join-Path $root 'coverlet.runsettings'), '--collect', 'XPlat Code Coverage')
+        $reports = @(Get-ChildItem -Path $testDirectory -Recurse -File -Filter 'coverage.cobertura.xml')
+        if ($reports.Count -ne 1) { throw "Expected one coverage report for $($target.Name), got $($reports.Count)" }
+        [xml]$coverage = Get-Content -LiteralPath $reports[0].FullName -Raw
+        $package = @($coverage.coverage.packages.package | Where-Object { $_.name -eq $target.Module })
+        if ($package.Count -ne 1) { throw "Coverage module $($target.Module) missing or ambiguous" }
+        $lines = @($package[0].classes.class | ForEach-Object { $_.lines.line } | Where-Object { $_ -is [System.Xml.XmlElement] })
+        if ($lines.Count -eq 0) { throw "No measured lines for $($target.Module)" }
+        $lineRate = [double]::Parse($package[0].GetAttribute('line-rate'), [Globalization.CultureInfo]::InvariantCulture)
+        $branchRate = [double]::Parse($package[0].GetAttribute('branch-rate'), [Globalization.CultureInfo]::InvariantCulture)
+        $linePercent = [Math]::Round($lineRate * 100, 2)
+        $branchPercent = [Math]::Round($branchRate * 100, 2)
+        Write-Host "$($target.Module): line $linePercent%; branch $branchPercent%"
+        [pscustomobject]@{
+            module = $target.Module
+            linePercent = $linePercent
+            branchPercent = $branchPercent
+            meetsTarget = ($lineRate -ge 0.95 -and $branchRate -ge 0.90)
+        }
+    }
+    ConvertTo-Json -InputObject @($coverageResults) -Depth 4 | Set-Content (Join-Path $session 'coverage-summary.json')
+    if ($EnforceCoverage -and @($coverageResults | Where-Object { -not $_.meetsTarget }).Count -gt 0) {
+        throw 'Coverage gate failed (95% line / 90% branch).'
+    }
     Write-Host "Validation PASSED: $session"
 }
 finally {

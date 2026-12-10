@@ -44,3 +44,14 @@ session-runner boundary. Ordinary unit and HTTP integration tests use a fake
 session runner to exercise tool invocation, validation, serialization and error
 handling independently of the local CLI, account and external model. A separate
 live smoke test remains necessary before accepting the Copilot integration.
+
+## Coverage and dependency-lock evidence
+
+Capture Cobertura reports separately for Web and API tests and fail validation when
+coverage evidence is missing. Measure each complete module, including the runtime
+boundary, without excluding application logic. The explicit -EnforceCoverage option
+requires 95% lines / 90% branches in each module; normal validation initially
+measures the baseline without pretending the target is already reached. Once the
+editing core is extracted, establish mandatory per-module core thresholds.
+CI validates Windows and Linux and archives the actual generated lock files with
+validation evidence. Review cross-platform lock resolution before enforcing locked restore.

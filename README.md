@@ -24,3 +24,10 @@ security boundary and production deployment acceptance checks are complete.
 
 See [architecture decisions](docs/adr), [solution structure](SolutionStructure.md)
 and [engineering roadmap](docs/engineering-roadmap.md).
+
+## Validation evidence
+
+The validation script collects per-module line/branch coverage and generated NuGet
+lock files under `artifacts/validation/<session>`. Use `-EnforceCoverage` to
+require 95% line and 90% branch coverage per measured module. During the initial
+baseline phase the default run records coverage without enforcing those thresholds.

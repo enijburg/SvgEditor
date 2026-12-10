@@ -48,3 +48,16 @@ User-provided validation log, session 20261210-184311191, Release, SDK 11.0.101:
 The follow-up enables the SDK-paired Aspire CLI bundle and removes the dependency
 on live Copilot in routine tests. Its validation is pending; the prior evidence
 must not be treated as a passing gate for the follow-up revision.
+
+## Windows validation evidence: 470d8960
+
+User-provided validation log, session 20261210-184609329, Release, SDK 11.0.101:
+
+- Restore and vulnerability audit: PASS (six projects).
+- Build: PASS, 0 warnings, 0 errors, 5.82 seconds.
+- Web tests: 197/197 passed.
+- API tests: 55/55 passed.
+- Overall: PASS, 252 tests, 0 failures, 0 skipped.
+
+This confirms the Windows engineering baseline on that revision. Live Copilot,
+Linux CI, generated lockfile review, and coverage acceptance are separate gates.

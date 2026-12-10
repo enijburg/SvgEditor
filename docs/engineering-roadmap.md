@@ -22,3 +22,10 @@ relevant browser/security checks have succeeded.
 
 The proposed workstream order does not waive security requirements. Production
 deployment remains blocked until the security and validation acceptance gates pass.
+
+## Evidence
+
+Windows baseline revision 470d8960: restore, audit, warning-free build and 252 tests PASS.
+Coverage measurement and cross-platform lockfile review are still required.
+Feature branches may be prepared as stacked branches but must not be merged into
+main before their prerequisite validation and review gates are met.
