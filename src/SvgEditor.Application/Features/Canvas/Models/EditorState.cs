@@ -1,3 +1,4 @@
+using SvgEditor.Core.Layers;
 using SvgEditor.Core.Connectors;
 using SvgEditor.Web.Features.History.Models;
 
@@ -143,7 +144,7 @@ public sealed class EditorState
 
     private void ReconcileSelection()
     {
-        SelectedElementIds.RemoveWhere(id => _document?.FindById(id) is null);
+        SelectedElementIds.RemoveWhere(id => _document is null || !LayerPolicy.CanEdit(_document, id));
         if (SelectedElementId is not null && !SelectedElementIds.Contains(SelectedElementId))
             SelectedElementId = null;
         if (SelectedElementId is null && SelectedElementIds.Count == 1)

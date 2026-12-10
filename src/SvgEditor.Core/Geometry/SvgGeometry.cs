@@ -77,6 +77,30 @@ public static class SvgGeometry
         return result;
     }
 
+    /// <summary>Apply a document-space affine operation without flattening a parent transform.</summary>
+    public static SvgElement TransformInDocument(SvgDocument document, SvgElement element, SvgMatrix operation) =>
+        Transform(element, ToParentSpace(RequireParent(document, element.Id), operation));
+
+    public static BoundingBox ViewportBounds(SvgDocument document)
+    {
+        if (!string.IsNullOrWhiteSpace(document.ViewBox))
+        {
+            var reader = new SvgNumberReader(document.ViewBox);
+            var x = reader.ReadNumber(allowComma: false);
+            var y = reader.ReadNumber();
+            var width = reader.ReadNumber();
+            var height = reader.ReadNumber();
+            if (!reader.End || width <= 0 || height <= 0 ||
+                !double.IsFinite(x + width) || !double.IsFinite(y + height))
+                throw new FormatException("Invalid SVG viewport.");
+            return new BoundingBox(x, y, width, height);
+        }
+
+        return new BoundingBox(0, 0,
+            double.IsFinite(document.Width) && document.Width > 0 ? document.Width : 800,
+            double.IsFinite(document.Height) && document.Height > 0 ? document.Height : 600);
+    }
+
     public static SvgElement MoveInDocument(SvgDocument document, SvgElement element, double dx, double dy)
     {
         var parent = RequireParent(document, element.Id);

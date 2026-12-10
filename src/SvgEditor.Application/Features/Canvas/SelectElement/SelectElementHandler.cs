@@ -1,3 +1,4 @@
+using SvgEditor.Core.Layers;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
 
@@ -7,7 +8,8 @@ public sealed class SelectElementHandler(EditorState editorState) : IRequestHand
 {
     public Task<Unit> Handle(SelectElementCommand request, CancellationToken cancellationToken = default)
     {
-        if (request.ElementId is null)
+        if (request.ElementId is null ||
+            editorState.Document is { } document && !LayerPolicy.CanEdit(document, request.ElementId))
         {
             // Click on empty canvas — clear selection
             editorState.SelectedElementId = null;

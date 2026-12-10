@@ -1,3 +1,4 @@
+using SvgEditor.Core.Layers;
 using SvgEditor.Core.Connectors;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
@@ -23,6 +24,9 @@ public sealed class ResizeElementHandler(EditorState editorState) : IRequestHand
         // For SvgText elements whose LinkedLineId matches a line being resized,
         // WithResize is a no-op; the path attribute update happens in the second pass.
         var selectedIds = SvgGeometry.TopLevelSelection(doc, request.ElementIds);
+        foreach (var id in selectedIds)
+            LayerPolicy.RequireEditable(doc, id);
+
         foreach (var elementId in selectedIds)
         {
             var element = doc.FindById(elementId);

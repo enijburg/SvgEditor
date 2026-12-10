@@ -1,3 +1,4 @@
+using SvgEditor.Core.Layers;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
@@ -28,6 +29,8 @@ public sealed class FenceSelectHandler(EditorState editorState) : IRequestHandle
     {
         foreach (var element in elements)
         {
+            if (LayerPolicy.IsProtected(element))
+                continue;
             if (element is SvgGroup group)
             {
                 if (SvgMatrix.TryParse(group.Attributes.GetValueOrDefault("transform"), out var local))

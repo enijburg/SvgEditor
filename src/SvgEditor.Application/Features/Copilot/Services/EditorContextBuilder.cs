@@ -1,3 +1,4 @@
+using SvgEditor.Core.Layers;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Api.Contracts;
@@ -35,7 +36,7 @@ public sealed class EditorContextBuilder(EditorState editorState)
             };
         }
 
-        var selectedIds = editorState.SelectedElementIds.ToList();
+        var selectedIds = editorState.SelectedElementIds.Where(id => LayerPolicy.CanEdit(doc, id)).ToList();
         var elements = new List<ElementSummary>();
 
         foreach (var id in selectedIds)
