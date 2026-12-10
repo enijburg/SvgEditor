@@ -227,3 +227,15 @@ path-based `AddDotnetProject` registrations and a pinned CLI bundle. Do not
 reintroduce legacy AppHost SDK, generated Projects types or resource-only
 ProjectReferences. Keep warnings and dependency audit enabled. Verify the
 full solution and browser suite after package changes.
+
+## Editor capabilities (ADR-017)
+
+Implement shape creation, layer operations, rotations and appearance changes
+through application commands. Use Core LayerPolicy for hidden/locked ancestor
+checks; neither UI nor Copilot may edit protected elements directly. Preserve
+opaque nodes, comments and SVG sibling ordering. Do not silently flatten
+transformed layers or replace imported CSS. Managed connector geometry remains
+derived by ConnectorGraph. Use typed presentation properties rather than an
+arbitrary attribute editor. New document is an explicit load, not an ordinary
+undoable edit. Preserve layer metadata through SVG/JSON and do not render it
+as untrusted DOM attributes.

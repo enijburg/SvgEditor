@@ -55,3 +55,12 @@ installs pinned Playwright Chromium, and runs browser tests. See ADR-015.
 The AppHost has no compile-time project references. Its resource graph is
 separately checked by `scripts/Test-Architecture.ps1`; the solution build still
 builds every project. Live Aspire readiness is a separate acceptance check.
+
+## Editor capabilities
+
+The application owns the NewDocument, AddElement, RotateElements,
+ReorderElements, CreateLayer, UpdateLayer and UpdatePresentation slices.
+Core owns LayerPolicy and affine operations. Web's inspector dispatches
+public commands and projects the document's layer tree; it does not mutate
+SVG attributes or history. New document is a deliberate session replacement;
+all other editing commands use the same atomic commit boundary.

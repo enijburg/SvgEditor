@@ -578,6 +578,175 @@ public sealed class EditorBrowserTests(TestContext testContext)
         await WaitNumberAsync(Canvas + " [data-element-id='label']", "x", 100, 0.001);
     }
 
+    private async Task OpenInspectorAsync()
+    {
+        await Button("Layers & style").ClickAsync();
+        await Page.Locator(".inspector").WaitForAsync();
+    }
+
+    private ILocator LayerRow(string id) => Page.Locator($".inspector [data-layer-row='{id}']");
+
+    private async Task SelectRowAsync(string id, bool multiple = false)
+    {
+        await LayerRow(id).Locator(".element-select").ClickAsync(new LocatorClickOptions
+        {
+            Modifiers = multiple ? [KeyboardModifier.Control] : []
+        });
+        await Page.WaitForFunctionAsync(
+            "id => document.querySelector('.inspector [data-layer-row=\"' + id + '\"] .element-select')?.getAttribute('aria-pressed') === 'true'", id);
+    }
+
+    [TestMethod]
+    public async Task BlankDocument_InsertRotateAndStyleAreUndoable()
+    {
+        await Button("New").ClickAsync();
+        await Page.GetByLabel("Canvas width", new() { Exact = true }).FillAsync("400");
+        await Page.GetByLabel("Canvas height", new() { Exact = true }).FillAsync("300");
+        await Button("Create blank document").ClickAsync();
+        await WaitForInputIdleAsync();
+        await Page.Locator(".inspector").WaitForAsync();
+        Assert.AreEqual("0 0 400 300", await Page.Locator(Canvas).GetAttributeAsync("viewBox"));
+
+        await Button("Add shape").ClickAsync();
+        var rectangle = Page.Locator(Canvas + " > rect[data-element-id]");
+        await rectangle.WaitForAsync();
+        var id = await rectangle.GetAttributeAsync("data-element-id");
+        Assert.IsNotNull(id);
+        await WaitAttributeAsync(Canvas + " > rect[data-element-id]", "width", "120");
+        await Button("Rotate selection").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => {
+                const shape = document.querySelector('#canvas-svg > rect[data-element-id]');
+                if (!shape?.hasAttribute('transform')) return false;
+                const m = shape.transform.baseVal.consolidate().matrix;
+                return Math.abs(m.a) < 0.00001 && Math.abs(m.b - 1) < 0.00001;
+            }
+            """);
+        await Button("Undo").ClickAsync();
+        await Page.WaitForFunctionAsync("() => !document.querySelector('#canvas-svg > rect[data-element-id]')?.hasAttribute('transform')");
+        await SelectRowAsync(id);
+        var opacity = Page.GetByLabel("Opacity", new() { Exact = true });
+        await opacity.FillAsync("0.5");
+        await opacity.PressAsync("Tab");
+        await WaitAttributeAsync(Canvas + " > rect[data-element-id]", "opacity", "0.5");
+        var strokeWidth = Page.GetByLabel("Stroke width", new() { Exact = true });
+        await strokeWidth.FillAsync("5");
+        await strokeWidth.PressAsync("Tab");
+        await WaitAttributeAsync(Canvas + " > rect[data-element-id]", "stroke-width", "5");
+
+        await Page.Locator("#shape-kind").SelectOptionAsync("Text");
+        await Page.Locator("#new-text").FillAsync("A label");
+        await Button("Add shape").ClickAsync();
+        var text = Page.Locator(Canvas + " > text[data-element-id]");
+        await text.WaitForAsync();
+        Assert.AreEqual("A label", await text.TextContentAsync());
+        var fontSize = Page.GetByLabel("Font size", new() { Exact = true });
+        await fontSize.FillAsync("24");
+        await fontSize.PressAsync("Tab");
+        await WaitAttributeAsync(Canvas + " > text[data-element-id]", "font-size", "24");
+        var content = Page.GetByLabel("Text content", new() { Exact = true });
+        await content.FillAsync("Updated label");
+        await content.PressAsync("Tab");
+        await Page.WaitForFunctionAsync("() => document.querySelector('#canvas-svg > text[data-element-id]')?.textContent === 'Updated label'");
+        await Button("Undo").ClickAsync();
+        await Page.WaitForFunctionAsync("() => document.querySelector('#canvas-svg > text[data-element-id]')?.textContent === 'A label'");
+    }
+
+    [TestMethod]
+    public async Task Layers_GroupLockHideAndExportPreserveDocument()
+    {
+        await OpenAsync(BasicSvg);
+        await OpenInspectorAsync();
+        await SelectRowAsync("a");
+        await SelectRowAsync("b", multiple: true);
+        await Page.Locator("#layer-name").FillAsync("Shapes");
+        await Button("Layer from selection").ClickAsync();
+        var layer = Page.Locator(Canvas + " > g[data-element-id]");
+        await layer.WaitForAsync();
+        var layerId = await layer.GetAttributeAsync("data-element-id");
+        Assert.IsNotNull(layerId);
+        Assert.AreEqual(2, await layer.Locator("rect[data-element-id]").CountAsync());
+        var row = LayerRow(layerId);
+        await row.GetByRole(AriaRole.Button, new() { Name = "Lock", Exact = true }).ClickAsync();
+        await row.GetByRole(AriaRole.Button, new() { Name = "Unlock", Exact = true }).WaitForAsync();
+        Assert.IsTrue(await LayerRow("a").Locator(".element-select").IsDisabledAsync());
+        await ClickAtAsync(60, 60);
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await WaitForInputIdleAsync();
+        await WaitNumberAsync(Canvas + " [data-element-id='a']", "x", 30, 0.001);
+
+        await row.GetByRole(AriaRole.Button, new() { Name = "Hide", Exact = true }).ClickAsync();
+        await WaitAttributeAsync(Canvas + " > g[data-element-id]", "display", "none");
+        Assert.IsFalse(await Element("a").IsVisibleAsync());
+        var exported = await DownloadAsync();
+        Assert.Contains("data-svg-editor-layer=\"1\"", exported);
+        Assert.Contains("data-svg-editor-layer-name=\"Shapes\"", exported);
+        Assert.Contains("data-svg-editor-layer-locked=\"true\"", exported);
+        Assert.Contains("display=\"none\"", exported);
+
+        await Button("Undo").ClickAsync();
+        await Element("a").WaitForAsync();
+        Assert.IsTrue(await LayerRow("a").Locator(".element-select").IsDisabledAsync());
+        await row.GetByRole(AriaRole.Button, new() { Name = "Unlock", Exact = true }).ClickAsync();
+        await SelectRowAsync("a");
+        await DragAsync(60, 60, 80, 60);
+        await WaitNumberAsync(Canvas + " [data-element-id='a']", "x", 50);
+        await OpenAsync(exported);
+        Assert.IsFalse(await Element("a").IsVisibleAsync());
+        Assert.IsTrue(await LayerRow("a").Locator(".element-select").IsDisabledAsync());
+    }
+
+    [TestMethod]
+    public async Task LayerPanel_ReorderingUpdatesActualSvgPaintOrder()
+    {
+        await OpenAsync(BasicSvg);
+        await OpenInspectorAsync();
+        await SelectRowAsync("a");
+        await Button("Front").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => Array.from(document.querySelectorAll('#canvas-svg > [data-element-id]'), e => e.getAttribute('data-element-id')).join(',') === 'b,text,a'
+            """);
+        await Button("Undo").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => Array.from(document.querySelectorAll('#canvas-svg > [data-element-id]'), e => e.getAttribute('data-element-id')).join(',') === 'a,b,text'
+            """);
+        await Button("Redo").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => Array.from(document.querySelectorAll('#canvas-svg > [data-element-id]'), e => e.getAttribute('data-element-id')).join(',') === 'b,text,a'
+            """);
+    }
+
+    [TestMethod]
+    public async Task ConnectorControls_CreateBindAndDetachPersistentLabel()
+    {
+        await OpenAsync(BasicSvg);
+        await OpenInspectorAsync();
+        await SelectRowAsync("a");
+        await SelectRowAsync("b", multiple: true);
+        await Button("Connect selection").ClickAsync();
+        var path = Page.Locator(Canvas + " > path[data-element-id][marker-end]");
+        await path.WaitForAsync();
+        var id = await path.GetAttributeAsync("data-element-id");
+        Assert.IsNotNull(id);
+        await SelectRowAsync(id);
+        await SelectRowAsync("text", multiple: true);
+        await Button("Bind label").ClickAsync();
+        await WaitAttributeAsync(Canvas + " [data-element-id='text']", "text-anchor", "middle");
+        var before = await path.GetAttributeAsync("d");
+        await SelectRowAsync("b");
+        await Page.Keyboard.PressAsync("ArrowRight");
+        await WaitForInputIdleAsync();
+        await WaitNumberAsync(Canvas + " [data-element-id='b']", "x", 151, 0.001);
+        await Page.WaitForFunctionAsync(
+            "before => document.querySelector('#canvas-svg > path[data-element-id][marker-end]')?.getAttribute('d') !== before", before);
+        await SelectRowAsync("text");
+        await Button("Detach label").ClickAsync();
+        await Page.WaitForFunctionAsync("() => document.querySelector('.inspector button:disabled') !== null");
+        var exported = await DownloadAsync();
+        Assert.Contains("data-svg-editor-connector=\"1\"", exported);
+        Assert.DoesNotContain("data-svg-editor-connector-label=", exported);
+    }
+
     private async Task RequestCopilotPlanAsync()
     {
         _mockCopilot = true;

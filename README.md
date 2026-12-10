@@ -60,3 +60,15 @@ The shared validation command includes published WebAssembly browser acceptance.
 Playwright Chromium is installed into the normal user cache. On Linux, use
 `./scripts/Invoke-Validation.ps1 -InstallBrowserDependencies` when OS browser
 dependencies are missing. See [docs/browser-validation.md](docs/browser-validation.md).
+
+## Editing capabilities
+
+Use **New** to create a blank SVG with explicit dimensions. **Layers & style**
+opens the inspector for primitive insertion, rotation, layers, z-order,
+opacity/stroke/text controls and managed connectors. New shapes are placed
+in document coordinates at the viewport center and may be inserted into an
+editable layer. Use the existing canvas pointer and keyboard controls to
+position them. Ctrl-click in the layer list for multiple selection. Layer
+metadata persists in SVG and browser storage; hiding uses SVG display and
+locking prevents ordinary editing of the layer and its descendants. See
+[ADR-017](docs/adr/ADR-017-editor-capabilities.md) for precise limitations.

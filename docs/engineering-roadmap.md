@@ -149,3 +149,17 @@ replace the cached failure wrapper. Corrected the test-only injection to
 throw once and forward later calls through the same wrapper; assert exactly
 two invocations in each recovery case. No production changes or assertion
 relaxation. Revalidation pending.
+
+Platform modernization revision e04fab70: Windows session 20261210-202151224,
+66.00 s, 15/15 phases, 453/453 tests (346 Web, 93 API, 14 Chromium).
+Core line/branch 89.71%/80.25%, Application 91.37%/80.31%, Web 31.01%/29.30%,
+API 83.47%/64.81%, Contracts 95.10%/93.01%. Windows/Linux CI run 48638547157
+passed. All projects target net11.0, Aspire 17.0.1. Live AppHost and Copilot
+CLI acceptance remain separate.
+
+Editor capabilities: feature/editor-capabilities. Implement new document,
+shape creation, affine rotation, named layers with visibility/locking,
+sibling z-order, presentation controls and explicit connector creation/binding.
+All editing commands use transactional state; existing imported opaque content
+is preserved. Application and Chromium regression cases added. See ADR-017.
+Validation pending.

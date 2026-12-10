@@ -72,3 +72,12 @@ to the original function, preserving its receiver. Replacing the global
 property after a failure does not invalidate Blazor's cached handler. The
 recovery tests assert the failure and successful retry, including exact
 invocation counts. No production test hooks are needed.
+
+## Editor capabilities acceptance
+
+The final editor capability workstream adds real UI scenarios for creating a
+blank document, inserting shapes and text, rotation, appearance changes,
+undo, layer creation/locking/hiding/export/reimport, SVG paint order, and
+manual connector creation and label binding/detachment. The inspector is
+opened by the Layers & style button, or automatically for a new document.
+These tests run through the same required browser validation phase.

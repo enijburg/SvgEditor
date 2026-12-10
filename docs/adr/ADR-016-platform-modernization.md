@@ -70,3 +70,11 @@ managed reference. Restricted-source export confirmation must succeed before
 download. No analyzer suppression. Failure-path tests extend acceptance to
 453 regression cases, including the eight new
 storage/browser cases.
+
+## Validation evidence
+
+Revision e04fab70 passed all 15 validation phases and 453 tests on local
+Windows (session 20261210-202151224, 66 s) and Windows/Linux CI
+(https://github.com/enijburg/SvgEditor/actions/runs/48638547157).
+Build and dependency audit passed; the two interop recovery scenarios passed.
+Live Aspire orchestration and authenticated Copilot CLI remain unverified.
