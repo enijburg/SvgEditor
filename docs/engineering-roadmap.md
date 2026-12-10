@@ -73,3 +73,11 @@ Windows and Linux CI PASS: https://github.com/enijburg/SvgEditor/actions/runs/48
 Geometry engine: feature/svg-geometry-engine. Double-precision transforms,
 SVG path grammar and analytical curve/arc bounds, nested-group coordinate-space
 editing, transform-aware selection and regression tests. See ADR-012.
+
+Geometry revision a6d0b2c4: Windows session 20261210-192432228,
+23.42 s, 12/12 phases, 366/366 tests. Core line/branch 88.60%/83.12%,
+Application 90.98%/81.01%, Web 30.06%/30.27%, API 82.34%/64.63%.
+
+Connector domain model: feature/connector-domain-model. Typed persistent
+relationships, straight/curved routing, tangent-based labels, atomic rerouting,
+deletion rules and SVG/JSON roundtrip tests. See ADR-013. CI and browser acceptance pending.

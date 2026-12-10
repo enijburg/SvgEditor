@@ -69,11 +69,15 @@ public sealed class CopilotCommandApplier(EditorState editorState)
         return (point.X, point.Y);
     }
 
-    public static string NormalizeAnchor(string? anchor) => anchor?.ToLowerInvariant() switch
+    public static string NormalizeAnchor(string? anchor)
     {
-        "center" or "left" or "right" or "top" or "bottom" => anchor.ToLowerInvariant(),
-        _ => "border"
-    };
+        var lower = anchor?.ToLowerInvariant();
+        return lower switch
+        {
+            "center" or "left" or "right" or "top" or "bottom" => lower,
+            _ => "border"
+        };
+    }
 
     public static (double X, double Y) ResolveAnchorPoint(BoundingBox bbox,
         double centerX, double centerY, double otherCenterX, double otherCenterY, string anchor)

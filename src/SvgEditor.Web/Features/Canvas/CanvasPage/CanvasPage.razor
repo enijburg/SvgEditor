@@ -1,3 +1,4 @@
+@using SvgEditor.Core.Connectors
 @using SvgEditor.Core.Geometry
 @page "/"
 @using Microsoft.JSInterop
@@ -298,7 +299,7 @@
 
     private BoundingBox? GetSelectionBoundingBox()
     {
-        var elements = GetSelectedElements();
+        var elements = GetSelectedElements().Where(element => !ConnectorMetadata.IsDerived(element)).ToList();
         if (elements.Count == 0) return null;
 
         double minX = double.MaxValue, minY = double.MaxValue;

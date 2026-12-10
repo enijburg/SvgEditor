@@ -1,3 +1,4 @@
+@using SvgEditor.Core.Connectors
 @using SvgEditor.Core.Geometry
 @using SvgEditor.Web.Features.Canvas.Models
 
@@ -21,7 +22,8 @@
               stroke-dasharray="6,3"
               pointer-events="none" />
 
-        @foreach (var (hx, hy, cursor) in GetHandlePositions(bx, by, bw, bh))
+        @foreach (var (hx, hy, cursor) in Elements.Any(element => !ConnectorMetadata.IsDerived(element))
+            ? GetHandlePositions(bx, by, bw, bh) : Array.Empty<(double x, double y, string cursor)>())
         {
             <rect x="@F(hx - HandleSize / 2)"
                   y="@F(hy - HandleSize / 2)"
@@ -55,7 +57,8 @@
         double maxX = double.MinValue, maxY = double.MinValue;
         var found = false;
 
-        foreach (var element in Elements)
+        var editable = Elements.Where(element => !ConnectorMetadata.IsDerived(element)).ToArray();
+        foreach (var element in editable.Length > 0 ? editable : Elements)
         {
             var bb = SvgGeometry.Bounds(Document, element.Id);
             if (bb is null) continue;
