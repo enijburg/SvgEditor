@@ -1,0 +1,44 @@
+# Browser validation
+
+Run the complete validation locally:
+
+```powershell
+./scripts/Invoke-Validation.ps1
+```
+
+On Linux, when browser system dependencies are missing:
+
+```powershell
+./scripts/Invoke-Validation.ps1 -InstallBrowserDependencies
+```
+
+Linux dependency installation may require elevated OS package-manager access.
+CI installs dependencies on its ephemeral runner. Chromium is cached outside
+the repository. No Copilot login or actual API credential is used.
+
+The animated harness adds browser-publish, browser-install and test-browser.
+It publishes WebAssembly, runs the test project against ephemeral loopback
+HTTPS, and cleans up the temporary publish directory. Each test has fresh
+browser storage and synthetic data.
+
+| Scenario | Assertion |
+|---|---|
+| Startup | Editor works without Copilot |
+| Import/export/reimport | Rich text, namespaces and comments survive |
+| Drag and resize | Correct geometry, one undo per gesture, redo |
+| Fence and keyboard | Multi-element movement, deletion and restoration |
+| Style and reload | Latest committed SVG and color restored |
+| Rejected import | Existing document and undo history preserved |
+| Corrupt storage | Restore error without replacing recovery data |
+| Restricted SVG | No active nodes/events/external requests; local gradient and export confirmation |
+| Persistent connector | Route and label update, undo restores both |
+| Copilot review | Synthetic authenticated plan, preview, approval and undo |
+| Stale preview | Selection change disables approval |
+
+Trace, screenshot, browser-errors.txt and external-requests.txt are retained
+under artifacts/validation/<session>/browser/. TRX results are under tests/browser.
+Inspect a trace with the Playwright installer script's show-trace command.
+
+Browser tests are Chromium-only. Visual evidence is diagnostic, not pixel-exact
+comparison. Browser execution is not included in Coverlet line/branch coverage.
+Live Copilot CLI and production host security remain separate acceptance gates.

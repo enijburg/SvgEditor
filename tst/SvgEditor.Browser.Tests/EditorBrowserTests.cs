@@ -152,7 +152,8 @@ public sealed class EditorBrowserTests(TestContext testContext)
                 return;
             }
 
-            if (request.Method != "POST" || !request.Headers.TryGetValue("authorization", out var credential) ||
+            var requestHeaders = await request.AllHeadersAsync();
+            if (request.Method != "POST" || !requestHeaders.TryGetValue("authorization", out var credential) ||
                 credential != "Bearer " + FakeCredential)
             {
                 _errors.Enqueue("Synthetic Copilot request did not use the expected operator credential.");
@@ -191,10 +192,15 @@ public sealed class EditorBrowserTests(TestContext testContext)
     private async Task OpenAsync(string svg, bool expectCanvas = true)
     {
         var chooser = await Page.RunAndWaitForFileChooserAsync(() => Button("Open").ClickAsync());
+        await Page.Locator(".toolbar[aria-busy='true']").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
         await chooser.SetFilesAsync(new FilePayload { Name = "fixture.svg", MimeType = "image/svg+xml", Buffer = Encoding.UTF8.GetBytes(svg) });
+        await Page.Locator(".toolbar[aria-busy='false']").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
         if (expectCanvas)
-            await Page.Locator(ReadyCanvas).WaitForAsync();
+            await WaitForInputIdleAsync();
     }
+
+    private async Task WaitForInputIdleAsync() =>
+        await Page.Locator(ReadyCanvas + "[aria-busy='false']").WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Attached });
 
     private static void AcceptDialog(object? sender, IDialog dialog) => _ = dialog.AcceptAsync();
 
@@ -238,12 +244,14 @@ public sealed class EditorBrowserTests(TestContext testContext)
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync((float)to[0], (float)to[1], new MouseMoveOptions { Steps = 12 });
         await Page.Mouse.UpAsync();
+        await WaitForInputIdleAsync();
     }
 
     private async Task ClickAtAsync(double x, double y)
     {
         var point = await ScreenPointAsync(x, y);
         await Page.Mouse.ClickAsync((float)point[0], (float)point[1]);
+        await WaitForInputIdleAsync();
     }
 
     private async Task WaitForNoDocumentAsync()
@@ -315,6 +323,7 @@ public sealed class EditorBrowserTests(TestContext testContext)
         await Page.Mouse.DownAsync();
         await Page.Mouse.MoveAsync(x + (float)(end[0] - start[0]), y + (float)(end[1] - start[1]), new MouseMoveOptions { Steps = 10 });
         await Page.Mouse.UpAsync();
+        await WaitForInputIdleAsync();
         await WaitNumberAsync(Canvas + " [data-element-id='a']", "width", 85);
         await WaitNumberAsync(Canvas + " [data-element-id='a']", "height", 55);
         await Button("Undo").ClickAsync();
@@ -422,17 +431,30 @@ public sealed class EditorBrowserTests(TestContext testContext)
         Assert.IsFalse(await Page.EvaluateAsync<bool>("() => Boolean(window.__svgExecuted)"));
         Assert.IsEmpty(_externalRequests);
 
-        string? confirmation = null;
-        EventHandler<IDialog> reject = (_, dialog) =>
+        var confirmation = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        EventHandler<IDialog> reject = async (_, dialog) =>
         {
-            confirmation = dialog.Message;
-            _ = dialog.DismissAsync();
+            try
+            {
+                var message = dialog.Message;
+                await dialog.DismissAsync();
+                confirmation.TrySetResult(message);
+            }
+            catch (Exception exception)
+            {
+                confirmation.TrySetException(exception);
+            }
         };
         Page.Dialog += reject;
-        await Button("Save").ClickAsync();
-        Page.Dialog -= reject;
-        Assert.IsNotNull(confirmation);
-        Assert.Contains("restricted", confirmation);
+        try
+        {
+            await Button("Save").ClickAsync();
+            Assert.Contains("restricted", await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        }
+        finally
+        {
+            Page.Dialog -= reject;
+        }
         Page.Dialog += AcceptDialog;
         var output = await DownloadAsync();
         Page.Dialog -= AcceptDialog;

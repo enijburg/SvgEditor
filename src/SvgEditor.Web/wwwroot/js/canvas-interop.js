@@ -6,6 +6,35 @@ window.svgEditorCanvas = (function () {
     let isResizing = false;
     let resizeHandle = null;
     let lastSvgPoint = null;
+    let inputQueue = Promise.resolve();
+    let generation = 0;
+    let pendingInput = 0;
+
+    // Serialize the JS-to-.NET input boundary so start, move and release
+    // callbacks cannot overtake one another.
+    function queueCall(method, ...args) {
+        const ref = dotNetRef;
+        const svg = svgElement;
+        const current = generation;
+        if (!ref || !svg) return;
+
+        pendingInput++;
+        svg.setAttribute('aria-busy', 'true');
+        inputQueue = inputQueue.then(async () => {
+            if (generation === current && dotNetRef === ref) {
+                await ref.invokeMethodAsync(method, ...args);
+            }
+        }).catch(error => {
+            if (generation === current)
+                console.error('SvgEditor input operation failed', error);
+        }).finally(() => {
+            if (generation === current) {
+                pendingInput--;
+                if (pendingInput === 0)
+                    svg.setAttribute('aria-busy', 'false');
+            }
+        });
+    }
 
     function getSvgPoint(evt) {
         const pt = svgElement.createSVGPoint();
@@ -17,6 +46,7 @@ window.svgEditorCanvas = (function () {
     }
 
     function onMouseDown(evt) {
+        if (evt.button !== 0 || !dotNetRef || !svgElement) return;
         let target = evt.target;
 
         // Check if the click is on a resize handle
@@ -27,7 +57,7 @@ window.svgEditorCanvas = (function () {
             isFencing = false;
             resizeHandle = target.getAttribute('data-resize-handle');
             lastSvgPoint = getSvgPoint(evt);
-            dotNetRef.invokeMethodAsync('OnResizeHandleMouseDown', resizeHandle,
+            queueCall('OnResizeHandleMouseDown', resizeHandle,
                 lastSvgPoint ? lastSvgPoint.x : 0,
                 lastSvgPoint ? lastSvgPoint.y : 0);
             return;
@@ -51,7 +81,7 @@ window.svgEditorCanvas = (function () {
             evt.preventDefault();
             isDragging = true;
             isFencing = false;
-            dotNetRef.invokeMethodAsync('OnElementMouseDown', elementId,
+            queueCall('OnElementMouseDown', elementId,
                 lastSvgPoint ? lastSvgPoint.x : 0,
                 lastSvgPoint ? lastSvgPoint.y : 0,
                 ctrlKey);
@@ -60,7 +90,7 @@ window.svgEditorCanvas = (function () {
             evt.preventDefault();
             isDragging = false;
             isFencing = true;
-            dotNetRef.invokeMethodAsync('OnElementMouseDown', elementId,
+            queueCall('OnElementMouseDown', elementId,
                 lastSvgPoint ? lastSvgPoint.x : 0,
                 lastSvgPoint ? lastSvgPoint.y : 0,
                 ctrlKey);
@@ -68,7 +98,7 @@ window.svgEditorCanvas = (function () {
             evt.preventDefault();
             isDragging = false;
             isFencing = true;
-            dotNetRef.invokeMethodAsync('OnCanvasMouseDown',
+            queueCall('OnCanvasMouseDown',
                 lastSvgPoint ? lastSvgPoint.x : 0,
                 lastSvgPoint ? lastSvgPoint.y : 0,
                 ctrlKey);
@@ -84,15 +114,18 @@ window.svgEditorCanvas = (function () {
         const dx = pt.x - lastSvgPoint.x;
         const dy = pt.y - lastSvgPoint.y;
         lastSvgPoint = pt;
+        if (dx === 0 && dy === 0) return;
         if (isResizing) {
-            dotNetRef.invokeMethodAsync('OnResizeMouseMove', dx, dy, pt.x, pt.y);
+            queueCall('OnResizeMouseMove', dx, dy, pt.x, pt.y);
         } else {
-            dotNetRef.invokeMethodAsync('OnMouseMove', dx, dy, pt.x, pt.y);
+            queueCall('OnMouseMove', dx, dy, pt.x, pt.y);
         }
     }
 
     function onMouseUp(evt) {
         if (!isDragging && !isFencing && !isResizing) return;
+        // Account for a release position not delivered as a separate move.
+        onMouseMove(evt);
         const pt = getSvgPoint(evt);
         const wasResizing = isResizing;
         isDragging = false;
@@ -101,9 +134,9 @@ window.svgEditorCanvas = (function () {
         resizeHandle = null;
         lastSvgPoint = null;
         if (wasResizing) {
-            dotNetRef.invokeMethodAsync('OnResizeMouseUp');
+            queueCall('OnResizeMouseUp');
         } else {
-            dotNetRef.invokeMethodAsync('OnMouseUp',
+            queueCall('OnMouseUp',
                 pt ? pt.x : 0,
                 pt ? pt.y : 0);
         }
@@ -116,39 +149,49 @@ window.svgEditorCanvas = (function () {
         var ctrl = evt.ctrlKey || evt.metaKey;
         if (ctrl && evt.key === 'z' && !evt.shiftKey) {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'undo');
+            queueCall('OnKeyDown', 'undo');
         } else if (ctrl && (evt.key === 'y' || (evt.key === 'z' && evt.shiftKey))) {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'redo');
+            queueCall('OnKeyDown', 'redo');
         } else if (evt.key === 'Delete' || evt.key === 'Backspace') {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'delete');
+            queueCall('OnKeyDown', 'delete');
         } else if (evt.key === 'ArrowUp') {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'arrowup');
+            queueCall('OnKeyDown', 'arrowup');
         } else if (evt.key === 'ArrowDown') {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'arrowdown');
+            queueCall('OnKeyDown', 'arrowdown');
         } else if (evt.key === 'ArrowLeft') {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'arrowleft');
+            queueCall('OnKeyDown', 'arrowleft');
         } else if (evt.key === 'ArrowRight') {
             evt.preventDefault();
-            dotNetRef.invokeMethodAsync('OnKeyDown', 'arrowright');
+            queueCall('OnKeyDown', 'arrowright');
         }
     }
 
     return {
         initCanvas: function (ref, svg) {
+            generation++;
+            pendingInput = 0;
+            inputQueue = Promise.resolve();
             dotNetRef = ref;
             svgElement = svg;
             svg.addEventListener('mousedown', onMouseDown);
             window.addEventListener('mousemove', onMouseMove);
             window.addEventListener('mouseup', onMouseUp);
             window.addEventListener('keydown', onKeyDown);
+            svg.setAttribute('aria-busy', 'false');
+            svg.setAttribute('data-editor-ready', 'true');
         },
         dispose: function () {
+            generation++;
+            pendingInput = 0;
+            inputQueue = Promise.resolve();
             if (svgElement) {
+                svgElement.removeAttribute('data-editor-ready');
+                svgElement.removeAttribute('aria-busy');
                 svgElement.removeEventListener('mousedown', onMouseDown);
                 svgElement = null;
             }

@@ -42,3 +42,11 @@ dotnet run --project src/SvgEditor.AppHost
 
 See [ADR-010](docs/adr/ADR-010-assembly-boundaries.md) and
 [the engineering roadmap](docs/engineering-roadmap.md).
+
+## Browser acceptance
+
+SvgEditor.Browser.Tests has no production project reference. Its isolated
+HTTPS static-file host serves the published Web bundle; Chromium runs the
+actual UI and JavaScript interop. Browser tests use synthetic SVG and mocked
+Copilot HTTP responses. The mandatory validation script publishes the bundle,
+installs pinned Playwright Chromium, and runs browser tests. See ADR-015.

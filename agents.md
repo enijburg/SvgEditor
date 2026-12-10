@@ -210,3 +210,11 @@ shell, file, network, MCP, memory or arbitrary tools. Both API and Application m
 Contracts proposal policy. Bind approval to the exact ordered commands and
 context with an expiring single-use ticket; simulate and check live state before
 commit. Production identity delegation and runtime isolation are release gates.
+
+## Browser acceptance (ADR-015)
+
+Mandatory published WASM browser tests use Microsoft.Playwright and MSTest.
+Use fresh contexts, actual UI/file/pointer/keyboard interactions, synthetic
+documents, bounded waits and no real Copilot credentials. Capture screenshots,
+traces and diagnostics. Do not bypass production interaction paths or silently
+skip browser phases. Keep Coverlet unit coverage separate from acceptance.

@@ -97,3 +97,13 @@ build (CS1061: PermissionRequest.ToolName absent in SDK 0.2.0); architecture,
 restore and audit passed. Corrected the runtime adapter to deny every
 permission callback and verify the explicitly exempt in-memory tool registrations.
 No SDK upgrade or suppression; new validation pending.
+
+Copilot revision 58b32ff5: Windows session 20261210-194729394,
+27.09 s, 12/12 phases, 431/431 tests. Core line/branch 89.71%/80.25%,
+Application 91.46%/80.31%, Web 30.87%/29.70%, API 83.47%/64.81%,
+Contracts 95.10%/93.01% (both targets met). CI: https://github.com/enijburg/SvgEditor/actions/runs/48632161157.
+
+Browser validation: feature/editor-browser-validation. Separate Playwright
+MSTest suite, real published WASM bundle, isolated HTTPS host, mandatory
+browser publish/install/test phases and trace/screenshot evidence. See ADR-015.
+Windows and Linux acceptance pending.

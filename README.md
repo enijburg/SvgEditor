@@ -52,3 +52,10 @@ explicitly authorized single-operator development over HTTPS, see
 [Copilot local setup and security boundary](docs/copilot-security.md). Do not
 place the operator credential in browser configuration, source control or
 shared environment files. The ordinary SVG editor does not require Copilot.
+
+## Browser validation
+
+The shared validation command includes published WebAssembly browser acceptance.
+Playwright Chromium is installed into the normal user cache. On Linux, use
+`./scripts/Invoke-Validation.ps1 -InstallBrowserDependencies` when OS browser
+dependencies are missing. See [docs/browser-validation.md](docs/browser-validation.md).
