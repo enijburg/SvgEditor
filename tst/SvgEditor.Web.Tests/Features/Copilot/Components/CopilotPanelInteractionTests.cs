@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using SvgEditor.Api.Contracts;
 using SvgEditor.Web.Features.Canvas.Models;
-using SvgEditor.Web.Features.Copilot.CopilotPanel;
+using CopilotComponent = global::SvgEditor.Web.Features.Copilot.CopilotPanel.CopilotPanel;
 using SvgEditor.Web.Tests.Fakes;
 
 namespace SvgEditor.Web.Tests.Features.Copilot.Components;
@@ -58,18 +58,18 @@ public sealed class CopilotPanelInteractionTests
     private static ComponentNode Control(ComponentSnapshot snapshot, string className) =>
         snapshot.AllNodes.Single(node => node.Attr("class") == className);
 
-    private static Task Prompt(ComponentTestHost.MountedComponent<CopilotPanel> panel, string value) =>
+    private static Task Prompt(ComponentTestHost.MountedComponent<CopilotComponent> panel, string value) =>
         panel.DispatchAsync(node => node.Attr("class") == "copilot-input", "oninput", new ChangeEventArgs { Value = value });
 
-    private static Task Send(ComponentTestHost.MountedComponent<CopilotPanel> panel) =>
+    private static Task Send(ComponentTestHost.MountedComponent<CopilotComponent> panel) =>
         panel.ClickWhereAsync(node => node.Attr("class") == "copilot-send-btn");
 
-    private static Task Apply(ComponentTestHost.MountedComponent<CopilotPanel> panel) =>
+    private static Task Apply(ComponentTestHost.MountedComponent<CopilotComponent> panel) =>
         panel.ClickWhereAsync(node => node.Attr("class") == "copilot-apply-btn");
 
-    private static async Task<ComponentTestHost.MountedComponent<CopilotPanel>> Ready(ComponentTestHost host)
+    private static async Task<ComponentTestHost.MountedComponent<CopilotComponent>> Ready(ComponentTestHost host)
     {
-        var panel = await host.MountAsync<CopilotPanel>();
+        var panel = await host.MountAsync<CopilotComponent>();
         await panel.ChangeAsync("copilot-credential", Credential, "oninput");
         await Prompt(panel, "Make the selected rectangle blue");
         return panel;
@@ -84,7 +84,7 @@ public sealed class CopilotPanelInteractionTests
     {
         await using var host = new ComponentTestHost(missing == "no-document" ? new EditorState() : State(),
             pageOrigin: missing == "http" ? "http://localhost:7140/" : "https://localhost:7140/");
-        var panel = await host.MountAsync<CopilotPanel>();
+        var panel = await host.MountAsync<CopilotComponent>();
         if (missing != "http")
             await panel.ChangeAsync("copilot-credential", missing == "credential" ? "invalid" : Credential, "oninput");
         await Prompt(panel, missing == "prompt" ? " " : "Change fill");

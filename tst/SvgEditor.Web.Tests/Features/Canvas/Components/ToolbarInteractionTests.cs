@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using SvgEditor.Web.Features.Canvas.CanvasPage;
+using ToolbarComponent = global::SvgEditor.Web.Features.Canvas.CanvasPage.Toolbar;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Tests.Fakes;
 
@@ -26,17 +26,17 @@ public sealed class ToolbarInteractionTests
         return state;
     }
 
-    private static Task Open(ComponentTestHost.MountedComponent<Toolbar> toolbar) =>
+    private static Task Open(ComponentTestHost.MountedComponent<ToolbarComponent> toolbar) =>
         toolbar.ClickWhereAsync(node => node.Attr("title") == "Open SVG file");
 
-    private static Task Save(ComponentTestHost.MountedComponent<Toolbar> toolbar) =>
+    private static Task Save(ComponentTestHost.MountedComponent<ToolbarComponent> toolbar) =>
         toolbar.ClickWhereAsync(node => node.Attr("title") == "Export SVG");
 
     [TestMethod]
     public async Task EmptyToolbar_DisablesExportHistoryAndInspector()
     {
         await using var host = new ComponentTestHost();
-        var toolbar = await host.MountAsync<Toolbar>();
+        var toolbar = await host.MountAsync<ToolbarComponent>();
         var nodes = (await toolbar.SnapshotAsync()).AllNodes.ToArray();
         foreach (var title in new[] { "Export SVG", "Undo", "Redo" })
             Assert.IsTrue(nodes.Single(node => node.Attr("title") == title).Has("disabled"));
@@ -53,7 +53,7 @@ public sealed class ToolbarInteractionTests
         var oldId = state.DocumentId;
         await using var host = new ComponentTestHost(state);
         host.Js.Handler = _ => Task.FromResult<object?>(restricted ? RestrictedSvg : SafeSvg);
-        var toolbar = await host.MountAsync<Toolbar>();
+        var toolbar = await host.MountAsync<ToolbarComponent>();
         await Open(toolbar);
 
         Assert.AreNotEqual(oldId, state.DocumentId);
@@ -89,7 +89,7 @@ public sealed class ToolbarInteractionTests
             "canceled" => Task.FromException<object?>(new OperationCanceledException()),
             _ => Task.FromException<object?>(new InvalidOperationException("file picker unavailable"))
         };
-        var toolbar = await host.MountAsync<Toolbar>();
+        var toolbar = await host.MountAsync<ToolbarComponent>();
         await Open(toolbar);
         Assert.IsTrue(original.ContentEquals(state.Document!));
         Assert.AreEqual(id, state.DocumentId);
@@ -109,7 +109,7 @@ public sealed class ToolbarInteractionTests
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var response = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
         host.Js.Handler = _ => { entered.TrySetResult(); return response.Task; };
-        var toolbar = await host.MountAsync<Toolbar>();
+        var toolbar = await host.MountAsync<ToolbarComponent>();
         var opening = Open(toolbar);
         try
         {
@@ -155,7 +155,7 @@ public sealed class ToolbarInteractionTests
                 Task.FromException<object?>(new JSException("download failed")),
             _ => Task.FromResult<object?>(null)
         };
-        var toolbar = await host.MountAsync<Toolbar>();
+        var toolbar = await host.MountAsync<ToolbarComponent>();
         await Save(toolbar);
         var expectedConfirmation = scenario is "accept" or "decline" or "confirm-failure";
         var expectedDownload = scenario is "safe" or "accept" or "download-failure";
@@ -183,9 +183,9 @@ public sealed class ToolbarInteractionTests
         var id = state.DocumentId;
         var inspectorChanges = new List<bool>();
         await using var host = new ComponentTestHost(state);
-        var toolbar = await host.MountAsync<Toolbar>(new()
+        var toolbar = await host.MountAsync<ToolbarComponent>(new()
         {
-            [nameof(Toolbar.InspectorOpenChanged)] = EventCallback.Factory.Create<bool>(this, (bool open) => inspectorChanges.Add(open))
+            [nameof(ToolbarComponent.InspectorOpenChanged)] = EventCallback.Factory.Create<bool>(this, (bool open) => inspectorChanges.Add(open))
         });
 
         await toolbar.ClickAsync("New");
@@ -217,10 +217,10 @@ public sealed class ToolbarInteractionTests
     {
         var values = new List<bool>();
         await using var host = new ComponentTestHost(State());
-        var toolbar = await host.MountAsync<Toolbar>(new()
+        var toolbar = await host.MountAsync<ToolbarComponent>(new()
         {
-            [nameof(Toolbar.InspectorOpen)] = initiallyOpen,
-            [nameof(Toolbar.InspectorOpenChanged)] = EventCallback.Factory.Create<bool>(this, (bool open) => values.Add(open))
+            [nameof(ToolbarComponent.InspectorOpen)] = initiallyOpen,
+            [nameof(ToolbarComponent.InspectorOpenChanged)] = EventCallback.Factory.Create<bool>(this, (bool open) => values.Add(open))
         });
         await toolbar.ClickAsync("Layers & style");
         CollectionAssert.AreEqual(new[] { !initiallyOpen }, values.ToArray());
@@ -231,7 +231,7 @@ public sealed class ToolbarInteractionTests
     {
         var state = State();
         await using var host = new ComponentTestHost(state);
-        var toolbar = await host.MountAsync<Toolbar>();
+        var toolbar = await host.MountAsync<ToolbarComponent>();
         await toolbar.ClickWhereAsync(node => node.Attr("title") == "Undo");
         Assert.AreEqual(10d, ((SvgRect)state.Document!.FindById("a")!).X);
         var snapshot = await toolbar.SnapshotAsync();

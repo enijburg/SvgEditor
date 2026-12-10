@@ -2,7 +2,7 @@ using Microsoft.JSInterop;
 using SvgEditor.Core.Connectors;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Core.Layers;
-using SvgEditor.Web.Features.Canvas.CanvasPage;
+using CanvasComponent = global::SvgEditor.Web.Features.Canvas.CanvasPage.CanvasPage;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Storage;
 using SvgEditor.Web.Tests.Fakes;
@@ -26,14 +26,14 @@ public sealed class CanvasInteractionTests
     private static int Initializations(ComponentTestHost host) =>
         host.Js.Calls.Count(call => call.Identifier == "svgEditorCanvas.initCanvas");
 
-    private static DotNetObjectReference<CanvasPage> LastReference(ComponentTestHost host) =>
-        (DotNetObjectReference<CanvasPage>)host.Js.Calls.Last(call => call.Identifier == "svgEditorCanvas.initCanvas").Arguments[0]!;
+    private static DotNetObjectReference<CanvasComponent> LastReference(ComponentTestHost host) =>
+        (DotNetObjectReference<CanvasComponent>)host.Js.Calls.Last(call => call.Identifier == "svgEditorCanvas.initCanvas").Arguments[0]!;
 
     [TestMethod]
     public async Task EmptyCanvas_InitializesOnlyWhenDocumentArrives()
     {
         await using var host = new ComponentTestHost();
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         Assert.Contains("No SVG document loaded.", (await canvas.SnapshotAsync()).Text);
         Assert.AreEqual(0, Initializations(host));
 
@@ -59,7 +59,7 @@ public sealed class CanvasInteractionTests
         var state = alreadyLoaded ? State(Rect("current")) : new EditorState();
 
         await using var host = new ComponentTestHost(state, storage);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         Assert.IsNotNull(state.Document);
         Assert.IsNotNull(state.Document!.FindById(alreadyLoaded ? "current" : "saved"));
         Assert.IsNull(state.Document!.FindById(alreadyLoaded ? "saved" : "current"));
@@ -89,7 +89,7 @@ public sealed class CanvasInteractionTests
             _ => new InvalidOperationException("unavailable")
         });
         await using var host = new ComponentTestHost(storage: storage);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
 
         Assert.Contains("Unable to restore the saved SVG document", (await canvas.SnapshotAsync()).Text);
         Assert.IsNull(host.State.Document);
@@ -118,7 +118,7 @@ public sealed class CanvasInteractionTests
             })
             : Task.FromResult<object?>(null);
 
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         var failed = LastReference(host);
         Assert.Contains("Unable to initialize canvas interaction.", (await canvas.SnapshotAsync()).Text);
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = failed.Value);
@@ -141,7 +141,7 @@ public sealed class CanvasInteractionTests
     {
         var state = State(Rect("a"));
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         var reference = LastReference(host);
         await host.InvokeAsync(() => canvas.Instance.OnElementMouseDown("a", 30, 40, false));
         await host.InvokeAsync(() => canvas.Instance.OnMouseMove(5, 0, 35, 40));
@@ -164,7 +164,7 @@ public sealed class CanvasInteractionTests
     {
         var state = State(Rect("a"), Rect("b", 150));
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         var component = canvas.Instance;
         await host.InvokeAsync(() => component.OnElementMouseDown("a", 30, 40, false));
         await host.InvokeAsync(() => component.OnMouseUp(30, 40));
@@ -206,7 +206,7 @@ public sealed class CanvasInteractionTests
         };
         var state = State(layer, Rect("b"));
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnElementMouseDown("a", 30, 40, false));
         await host.InvokeAsync(() => canvas.Instance.OnMouseMove(10, 10, 40, 50));
         await host.InvokeAsync(() => canvas.Instance.OnElementMouseDown("missing", 30, 40, false));
@@ -223,7 +223,7 @@ public sealed class CanvasInteractionTests
     {
         var state = State(Rect("a"), Rect("b", 150));
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnCanvasMouseDown(220, 100, ctrl));
         await host.InvokeAsync(() => canvas.Instance.OnMouseMove(-210, -90, 10, 10));
         var fence = (await canvas.SnapshotAsync()).AllNodes.Single(node => node.Attr("stroke-dasharray") == "4,2");
@@ -242,7 +242,7 @@ public sealed class CanvasInteractionTests
     {
         var state = State(Rect("a"), Rect("b", 150));
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnElementMouseDown("a", 30, 40, true));
         await host.InvokeAsync(() => canvas.Instance.OnMouseMove(1, 1, 31, 41));
         await host.InvokeAsync(() => canvas.Instance.OnMouseUp(31, 41));
@@ -267,7 +267,7 @@ public sealed class CanvasInteractionTests
         var state = State(Rect("a"));
         state.SelectedElementIds = ["a"];
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown(handle, 0, 0));
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(0, 0, 0, 0));
         Assert.IsFalse(state.History.CanUndo);
@@ -290,7 +290,7 @@ public sealed class CanvasInteractionTests
         var state = State(Rect("a"));
         state.SelectedElementIds = ["a"];
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown("se", 90, 80));
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(-100, -100, -10, -20));
         var actual = Bounds(state);
@@ -322,7 +322,7 @@ public sealed class CanvasInteractionTests
             _ => []
         };
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown("se", 90, 80));
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(5, 5, 95, 85));
         await host.InvokeAsync(canvas.Instance.OnResizeMouseUp);
@@ -339,7 +339,7 @@ public sealed class CanvasInteractionTests
         var state = State(Rect("a"), Rect("b", 150));
         state.SelectedElementIds = ["a", "b"];
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnKeyDown(action));
         Assert.AreEqual(new BoundingBox(30 + dx, 40 + dy, 60, 40), Bounds(state));
         Assert.AreEqual(new BoundingBox(150 + dx, 40 + dy, 60, 40), Bounds(state, "b"));
@@ -351,7 +351,7 @@ public sealed class CanvasInteractionTests
     {
         var state = State(Rect("a"));
         await using var host = new ComponentTestHost(state);
-        var canvas = await host.MountAsync<CanvasPage>();
+        var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnKeyDown("delete"));
         await host.InvokeAsync(() => canvas.Instance.OnKeyDown("arrowleft"));
         await host.InvokeAsync(() => canvas.Instance.OnKeyDown("unrecognized"));

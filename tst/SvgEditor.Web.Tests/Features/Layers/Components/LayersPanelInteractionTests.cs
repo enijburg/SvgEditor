@@ -3,7 +3,7 @@ using SvgEditor.Core.Connectors;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Core.Layers;
 using SvgEditor.Web.Features.Canvas.Models;
-using SvgEditor.Web.Features.Layers.LayersPanel;
+using LayersComponent = global::SvgEditor.Web.Features.Layers.LayersPanel.LayersPanel;
 using SvgEditor.Web.Tests.Fakes;
 
 namespace SvgEditor.Web.Tests.Features.Layers.Components;
@@ -21,7 +21,7 @@ public sealed class LayersPanelInteractionTests
 
     private static EditorState State(params SvgElement[] elements) => new() { Document = Document(elements) };
 
-    private static Task Select(ComponentTestHost.MountedComponent<LayersPanel> panel, string id, bool multiple = false) =>
+    private static Task Select(ComponentTestHost.MountedComponent<LayersComponent> panel, string id, bool multiple = false) =>
         panel.DispatchAsync(node => node.Tag == "button" && node.Attr("title") == id,
             "onclick", new MouseEventArgs { CtrlKey = multiple });
 
@@ -32,7 +32,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State(Rect("a"));
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await panel.ChangeAsync("layer-name", "Shapes");
         await panel.ClickAsync("New layer");
         var layer = Layer(state);
@@ -73,7 +73,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State(Rect("a"));
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await panel.ClickAsync("New layer");
         var oldId = Layer(state).Id;
         await host.InvokeAsync(() => state.LoadDocument(Document(Rect("b"))));
@@ -88,7 +88,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State(Rect("a"), Rect("b", 150), Rect("c", 300));
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await Select(panel, "a");
         await Select(panel, "c", multiple: true);
         await panel.ChangeAsync("layer-name", "Shapes");
@@ -116,7 +116,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State(Rect("a"), Rect("b", 150), Rect("c", 300));
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await Select(panel, "b");
         await panel.ClickAsync(action);
         Assert.AreEqual(expected, string.Join(",", state.Document!.Elements.Select(element => element.Id)));
@@ -133,7 +133,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State(Rect("a"));
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await Select(panel, "a");
         await panel.ChangeAsync("rotation-degrees", "90");
         await panel.ClickAsync("Rotate selection");
@@ -173,7 +173,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State();
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await panel.ChangeAsync("shape-kind", "Text");
         await panel.ChangeAsync("new-text", "A literal <label> & value");
         await panel.ClickAsync("Add shape");
@@ -199,7 +199,7 @@ public sealed class LayersPanelInteractionTests
     {
         var state = State(Rect("a"), Rect("b", 150), new SvgText { Id = "label", X = 10, Y = 20, Content = "Connection" });
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         await Select(panel, "a");
         await Select(panel, "b", multiple: true);
         await panel.ClickAsync("Connect selection");
@@ -231,7 +231,7 @@ public sealed class LayersPanelInteractionTests
         rect.Attributes["id"] = "Source rectangle";
         var state = State(rect, new SvgText { Id = "text", Content = new string('x', 40) });
         await using var host = new ComponentTestHost(state);
-        var panel = await host.MountAsync<LayersPanel>();
+        var panel = await host.MountAsync<LayersComponent>();
         var snapshot = await panel.SnapshotAsync();
         Assert.AreEqual("Source rectangle", snapshot.AllNodes.Single(node => node.Attr("title") == "a").Text.Trim());
         Assert.AreEqual("Text: " + new string('x', 30) + "…", snapshot.AllNodes.Single(node => node.Attr("title") == "text").Text.Trim());
