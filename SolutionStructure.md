@@ -9,7 +9,7 @@ Directory.Packages.props.
 | Project | Responsibility | Direct internal dependencies |
 |---|---|---|
 | SvgEditor.Core | SVG model, geometry, JSON element contract, bounded XML | None |
-| SvgEditor.Contracts | Typed Copilot commands and HTTP request/response DTOs | None |
+| SvgEditor.Contracts | Typed Copilot protocol and deterministic proposal validation | None |
 | SvgEditor.Application | Editor state, history, editing slices, import/export, storage port, Copilot application | Core, Contracts |
 | SvgEditor.Web | Blazor UI, safe render projection, browser storage, HTTP client, composition | Application, Core, Contracts, ServiceDefaults (conditional) |
 | SvgEditor.Api | Copilot planning and validation, HTTP host, SDK adapter | Contracts, ServiceDefaults |
@@ -30,8 +30,9 @@ are separate refactorings.
 
 The existing Web and API MSTest projects remain in place. The Web suite exercises
 Core and Application along with the host adapter. Coverage is reported separately
-for Core, Application, Web and API. Contracts contains declarative DTOs only;
-its wire contract is verified by roundtrip tests rather than a line-coverage target.
+for Core, Application, Web, API and Contracts. Contracts validation coverage is
+reported from the API test suite; shared protocol and local preview tests also
+run in the Web suite.
 
 ```powershell
 ./scripts/Invoke-Validation.ps1

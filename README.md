@@ -43,3 +43,12 @@ Core and Application are platform-independent editing libraries; Contracts owns
 one typed Copilot protocol used by the browser and API. The validation script
 includes the mandatory project dependency graph check and measures Core,
 Application, Web and API coverage separately. See [SolutionStructure.md](SolutionStructure.md).
+
+## Copilot access
+
+Copilot is disabled by default and unavailable in Production. The current SDK
+uses the local host's Copilot identity, not a delegated browser identity. For
+explicitly authorized single-operator development over HTTPS, see
+[Copilot local setup and security boundary](docs/copilot-security.md). Do not
+place the operator credential in browser configuration, source control or
+shared environment files. The ordinary SVG editor does not require Copilot.

@@ -81,3 +81,13 @@ Application 90.98%/81.01%, Web 30.06%/30.27%, API 82.34%/64.63%.
 Connector domain model: feature/connector-domain-model. Typed persistent
 relationships, straight/curved routing, tangent-based labels, atomic rerouting,
 deletion rules and SVG/JSON roundtrip tests. See ADR-013. CI and browser acceptance pending.
+
+Connector revision 2e1ed50b: Windows session 20261210-193107853,
+25.59 s, 12/12 phases, 384/384 tests. Core line/branch 89.71%/80.25%,
+Application 91.32%/80.03%, Web 30.07%/30.31%, API 82.34%/64.63%.
+
+Copilot security boundary: feature/copilot-security-boundary. Explicit
+local operator authentication, fail-closed production policy, bounded planning,
+restricted SDK permissions, shared proposal validation, single-use plan tickets,
+client simulation and regression tests. See ADR-014 and copilot-security.md.
+Live Copilot CLI and browser acceptance pending.

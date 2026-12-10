@@ -27,6 +27,7 @@ public sealed class SharedCopilotContractTests
         ];
         var response = new PlanResponse
         {
+            PlanId = new string('A', 64),
             Summary = "Example plan",
             Commands = commands,
             Validation = new ValidationInfo { IsValid = true, Issues = [] }
@@ -43,6 +44,7 @@ public sealed class SharedCopilotContractTests
         Assert.HasCount(commands.Length, plan.Commands);
         var apply = new ApplyRequest
         {
+            PlanId = plan.PlanId,
             Commands = plan.Commands,
             DocumentVersion = "1",
             Context = new EditorContext
@@ -54,6 +56,7 @@ public sealed class SharedCopilotContractTests
         };
         var received = JsonSerializer.Deserialize<ApplyRequest>(JsonSerializer.Serialize(apply, JsonOptions), JsonOptions);
         Assert.IsNotNull(received);
+        Assert.AreEqual(response.PlanId, received.PlanId);
         Assert.HasCount(commands.Length, received.Commands);
         for (var index = 0; index < commands.Length; index++)
             Assert.AreEqual(commands[index], received.Commands[index]);
