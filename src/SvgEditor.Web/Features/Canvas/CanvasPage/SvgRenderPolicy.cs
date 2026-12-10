@@ -64,22 +64,22 @@ public static partial class SvgRenderPolicy
         "maskUnits", "maskContentUnits"
     };
 
-    [GeneratedRegex(@"\A[-A-Za-z0-9_.:]+\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[-A-Za-z0-9_.:]+\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex LocalId();
 
-    [GeneratedRegex(@"\Aurl\(\s*#([-A-Za-z0-9_.:]+)\s*\)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\Aurl\(\s*#([-A-Za-z0-9_.:]+)\s*\)\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex LocalUrl();
 
-    [GeneratedRegex(@"\A[\p{L}\p{N}.,+%#_ '\x22\t\r\n-]+\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A[\p{L}\p{N}.,+%#_ '\x22\t\r\n-]+\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex PlainValue();
 
-    [GeneratedRegex(@"\A(?:#[A-Fa-f0-9]{3,8}|[A-Za-z]+|(?:rgb|rgba|hsl|hsla)\([0-9.,%+\s/-]+\))\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\A(?:#[A-Fa-f0-9]{3,8}|[A-Za-z]+|(?:rgb|rgba|hsl|hsla)\([0-9.,%+\s/-]+\))\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex ColorValue();
 
-    [GeneratedRegex(@"\A\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([0-9eE+.,\s-]+\)\s*,?\s*)+\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\A\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([0-9eE+.,\s-]+\)\s*,?\s*)+\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex TransformValue();
 
-    [GeneratedRegex(@"\Adata:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}\z", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\Adata:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex RasterData();
 
     public static Dictionary<string, object> AttributesFor(SvgElement element)
