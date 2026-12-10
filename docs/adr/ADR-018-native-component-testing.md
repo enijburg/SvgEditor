@@ -34,9 +34,9 @@ DOM event propagation, browser layout, WASM interop, actual file dialogs
 or JavaScript behavior. The independent published-WASM Playwright suite
 remains mandatory. All tests must retain meaningful behavioral assertions;
 unreachable defensive branches are not a reason to synthesize invalid
-private state. Enforce coverage only after all assemblies satisfy the
-measured thresholds. Live Aspire and authenticated CLI acceptance
-remain independent.
+private state. All five assemblies now satisfy the measured thresholds
+and local validation enforces them by default. Live Aspire and
+authenticated CLI acceptance remain independent.
 
 ## Local acceptance
 
@@ -44,3 +44,7 @@ Revision a5c1394d passed session 20261210-212204340: all 839 tests and
 15 phases, including 97 native component interaction cases and 18
 published-WASM Chromium cases. Web coverage measured 93.96% line and
 89.87% branch. The native harness does not replace the browser suite.
+
+The subsequent production Web composition and boundary tests passed
+strict local validation at 6dfe9660, session 20261210-212651540.
+Web measured 97.43% line and 92.15% branch. All 853 tests passed.

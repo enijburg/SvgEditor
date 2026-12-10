@@ -2,6 +2,8 @@
 .SYNOPSIS
 Runs SvgEditor validation with the animated console progress used by MyFinancials.
 Command output is retained in per-phase logs; CI and redirected output use plain text.
+Coverage is enforced by default for all five measured assemblies. Explicitly
+use -EnforceCoverage:$false for diagnostic-only runs; these are not acceptance.
 .EXAMPLE
 pwsh ./scripts/Invoke-Validation.ps1
 .EXAMPLE
@@ -12,7 +14,7 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$LockedRestore,
     [switch]$VerifyFormat,
-    [switch]$EnforceCoverage,
+    [switch]$EnforceCoverage = $true,
     [switch]$NoProgress,
     [switch]$InstallBrowserDependencies
 )
@@ -378,6 +380,8 @@ $summary = [Collections.Generic.List[string]]::new()
 $summary.Add("SvgEditor validation summary: $status")
 $summary.Add("Session: $sessionName | $Configuration | elapsed: $elapsed s")
 $summary.Add("Revision: $revision")
+$coverageMode = if ($EnforceCoverage) { 'REQUIRED (95% line / 90% branch per assembly)' } else { 'REPORT ONLY (not acceptance)' }
+$summary.Add("Coverage enforcement: $coverageMode")
 $summary.Add("Environment: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) | PowerShell $($PSVersionTable.PSVersion)")
 foreach ($step in $steps) {
     $summary.Add("  $($step.Name): $($step.Status) | $($step.Detail)")

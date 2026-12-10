@@ -261,3 +261,16 @@ Only the version-sensitive renderer harness may locally suppress BL0006;
 do not suppress production diagnostics, change coverage filters, or reduce
 published WASM browser acceptance. The harness must be checked on framework
 upgrades. Use bounded task synchronization for in-flight I/O.
+
+## Mandatory coverage acceptance
+
+All five measured assemblies passed the enforced 95% line / 90% branch
+gate on revision 6dfe9660 (853 tests, Windows session 20261210-212651540).
+Normal local validation must enforce the existing unrounded per-module
+thresholds. A report-only run with -EnforceCoverage:$false is useful for
+diagnostics but cannot establish acceptance, even when its execution
+summary says PASSED. Preserve separate coverage attachments, the
+revision-bound gap archive, and all mandatory browser tests. Do not
+change filters, reduce thresholds, or bypass a gate to accept a change.
+The native component harness retains only its documented local BL0006
+exception. CI remains owner-disabled.

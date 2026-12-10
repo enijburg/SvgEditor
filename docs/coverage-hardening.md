@@ -277,4 +277,52 @@ Run local validation with -EnforceCoverage to establish whether all
 five assemblies independently meet the existing 95/90 thresholds.
 Expected totals: 705 Web/Core/Application, 130 API/Contracts, 18 Chromium,
 853 total. Compilation, execution and the resulting coverage rates are
-not yet verified. CI remains disabled and main is unchanged.
+verified by the strict acceptance below. CI remains disabled.
+
+## Increment 5 — strict local acceptance
+
+Validated revision 6dfe9660a39302829d304ebf2e236fb67e532410;
+Windows session 20261210-212651540; Release; PowerShell 7.7.1;
+SDK 11.0.101; elapsed 84.91 s. The operator ran
+Invoke-Validation.ps1 -EnforceCoverage. All 15 phases passed, including
+the enforced coverage gate, and 853 tests passed with no failures or skips
+(705 Web/Core/Application, 130 API/Contracts, 18 Chromium).
+
+| Assembly | Baseline line % | Baseline branch % | Final line % | Final branch % | Meets 95/90 |
+|---|---:|---:|---:|---:|---|
+| Core | 91.54 | 79.68 | 98.64 | 91.65 | Yes |
+| Application | 92.60 | 83.11 | 98.44 | 91.97 | Yes |
+| Web | 26.03 | 24.82 | 97.43 | 92.15 | Yes |
+| API | 83.47 | 64.81 | 97.14 | 93.60 | Yes |
+| Contracts | 95.10 | 93.01 | 95.10 | 93.01 | Yes |
+
+Five coverage increments added 342 regression cases to the validated
+511-test modernization baseline. No production coverage exclusions,
+dependency upgrades or threshold reductions were introduced by these
+increments. The operator-provided strict validation summary is the
+acceptance evidence; the latest detailed coverage archive was not
+independently inspected.
+
+### Default gate and consolidation
+
+Make the already-tested strict coverage behavior the default of
+Invoke-Validation.ps1. Preserve the explicit -EnforceCoverage switch.
+An explicit -EnforceCoverage:$false run is report-only and is not
+acceptance evidence. Record the selected mode in prompt-summary.txt.
+The unrounded threshold comparisons, collector settings, measured
+assembly list, phase order and browser suite are unchanged.
+
+The coverage-hardening branch is a descendant of main 7364ec71.
+Consolidate by non-forced fast-forward and preserve all feature branches.
+This acceptance-recording commit changes only documentation and the
+validation entry point's switch default/summary. No application or test
+source differs from the accepted revision. A normal invocation of the
+consolidated revision still needs local verification; its validation
+result must not be inferred from the previous revision.
+
+The coverage workstream is accepted. Reviewed committed dependency
+lockfiles and locked restore, legacy linked-label rotation pivot
+review, live Aspire resource startup/service discovery, live authorized
+Copilot CLI acceptance and production security readiness remain separate.
+The final strict result is a Windows result; do not claim a Linux
+validation of this revision. CI remains disabled.

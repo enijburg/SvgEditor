@@ -64,3 +64,17 @@ Core owns LayerPolicy and affine operations. Web's inspector dispatches
 public commands and projects the document's layer tree; it does not mutate
 SVG attributes or history. New document is a deliberate session replacement;
 all other editing commands use the same atomic commit boundary.
+
+## Strict coverage acceptance
+
+The local validation entry point enforces 95% line and 90% branch
+coverage per measured Core, Application, Web, API and Contracts
+assembly by default. A report-only run is diagnostic, not acceptance.
+The separate published-WASM browser suite is mandatory. Production Web
+composition is owned by WebServiceRegistration.AddSvgEditorServices;
+Program.cs owns only WebAssembly host startup and root components.
+API transport integration is owned by CopilotSdkTransport, with
+CopilotSessionRunner owning reviewed session configuration, lifecycle,
+terminal events and cooperative deadlines. Native component interaction
+and deterministic transport tests do not establish live integration
+acceptance. See docs/coverage-hardening.md and ADR-018.

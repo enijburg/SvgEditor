@@ -194,8 +194,9 @@ tests, packages, scripts or workflow configuration. Preserve feature branches.
 
 ### Outstanding gates and separate work
 
-- Enforced 95% line / 90% branch coverage: only Contracts meets both targets.
-  Browser functional acceptance does not count towards Coverlet coverage.
+- At this historical baseline, only Contracts met the enforced 95% line /
+  90% branch coverage target. The later strict coverage acceptance below
+  supersedes this open item. Browser acceptance remains separate.
 - Live Aspire resource startup/service discovery and explicitly authorized
   live Copilot CLI acceptance are not established by the isolated test suite.
   Production Copilot remains disabled and production readiness is not claimed.
@@ -225,3 +226,26 @@ coverage exclusions, package-version changes or lowered thresholds.
 The archived earlier browser report identified Razor rendering and the real
 Copilot session runner as major gaps; current per-method evidence is required
 before claiming a coverage improvement. See docs/coverage-hardening.md.
+
+## Coverage hardening — accepted
+
+Five coverage-hardening increments completed. Local strict validation
+of revision 6dfe9660a39302829d304ebf2e236fb67e532410, Windows session
+20261210-212651540, passed all 15 phases and 853 tests in 84.91 s.
+All five measured assemblies independently exceed 95% line and 90%
+branch coverage. See docs/coverage-hardening.md for exact measurements
+and the 342 added regression cases. Native component tests and
+deterministic Copilot transport tests supplement the existing mandatory
+18 published-WASM browser cases.
+
+The local validation entry point now enforces coverage by default;
+explicit report-only runs are not acceptance. The final script-default
+change and documentation do not modify validated application/test code.
+A fresh normal local run on consolidated main is required to verify
+that default behavior. CI remains disabled.
+
+Coverage enforcement is no longer an outstanding engineering objective.
+Remaining gates are committed/reviewed dependency locks and locked
+restore, legacy linked-label pivot review, live Aspire and authorized
+Copilot CLI acceptance, and production security readiness. No production
+release or final Linux acceptance is inferred from this Windows result.

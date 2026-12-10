@@ -74,3 +74,16 @@ net11.0, using the existing .NET 11 SDK pin. Aspire 17 uses explicit hosting
 packages and path-based resources. The validation script derives the
 Playwright installer path from the shared target framework. CI no longer
 explicitly installs a second .NET 10 SDK. All audit and evidence gates remain.
+
+## Strict coverage acceptance follow-up
+
+Revision 6dfe9660 passed all five per-assembly thresholds with
+-EnforceCoverage enabled (853 tests, session 20261210-212651540).
+Supersede the initial measurement-only default: normal local validation
+now requires 95% line / 90% branch in Core, Application, Web, API and
+Contracts. Preserve the switch for explicit invocation. A deliberate
+-EnforceCoverage:$false diagnostic run does not qualify as acceptance;
+the copyable summary declares the selected mode. Collector filters,
+unrounded comparisons and browser acceptance remain unchanged.
+The operator has disabled CI; retain the workflow without re-enabling it.
+Dependency lockfile review and enforced locked restore are separate.
