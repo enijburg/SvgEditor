@@ -1,4 +1,5 @@
 using SvgEditor.Web.Features.Canvas.Models;
+using SvgEditor.Web.Shared.Editing;
 using SvgEditor.Web.Shared.Mediator;
 
 namespace SvgEditor.Web.Features.Canvas.UpdateElement;
@@ -7,16 +8,9 @@ public sealed class UpdateElementHandler(EditorState editorState) : IRequestHand
 {
     public Task<Unit> Handle(UpdateElementCommand request, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null)
-            throw new InvalidOperationException("No document loaded.");
-
-        var element = editorState.Document.FindById(request.ElementId)
-            ?? throw new InvalidOperationException($"Element '{request.ElementId}' not found.");
-
-        var moved = element.WithOffset(request.Dx, request.Dy);
-        editorState.Document = editorState.Document.ReplaceElement(moved);
-        editorState.NotifyStateChanged();
-
+        editorState.Commit("Move element",
+            document => DocumentEdits.Move(document, [request.ElementId], request.Dx, request.Dy, requireAll: true),
+            request.Gesture, cancellationToken);
         return Task.FromResult(Unit.Value);
     }
 }
@@ -25,21 +19,9 @@ public sealed class UpdateMultipleElementsHandler(EditorState editorState) : IRe
 {
     public Task<Unit> Handle(UpdateMultipleElementsCommand request, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null)
-            throw new InvalidOperationException("No document loaded.");
-
-        var doc = editorState.Document;
-        foreach (var elementId in request.ElementIds)
-        {
-            var element = doc.FindById(elementId);
-            if (element is null) continue;
-
-            var moved = element.WithOffset(request.Dx, request.Dy);
-            doc = doc.ReplaceElement(moved);
-        }
-
-        editorState.Document = doc;
-        editorState.NotifyStateChanged();
+        editorState.Commit("Move selection",
+            document => DocumentEdits.Move(document, request.ElementIds, request.Dx, request.Dy),
+            request.Gesture, cancellationToken);
         return Task.FromResult(Unit.Value);
     }
 }

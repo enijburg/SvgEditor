@@ -5,11 +5,13 @@ namespace SvgEditor.Web.Features.Copilot.Services;
 
 public sealed class EditorContextBuilder(EditorState editorState)
 {
-    private int _version;
+    public string CurrentVersion => editorState.Revision.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    public string CurrentVersion => Volatile.Read(ref _version).ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-    public void IncrementVersion() => Interlocked.Increment(ref _version);
+    public bool IsCurrent(EditorContext context) =>
+        editorState.Document is not null &&
+        context.DocumentId == editorState.DocumentId &&
+        context.DocumentVersion == CurrentVersion &&
+        editorState.SelectedElementIds.SetEquals(context.Selection);
 
     public EditorContext Build()
     {
@@ -18,7 +20,7 @@ public sealed class EditorContextBuilder(EditorState editorState)
         {
             return new EditorContext
             {
-                DocumentId = "current",
+                DocumentId = editorState.DocumentId,
                 DocumentVersion = CurrentVersion,
                 Canvas = new CanvasSize { Width = 0, Height = 0 },
                 Selection = [],
@@ -40,7 +42,7 @@ public sealed class EditorContextBuilder(EditorState editorState)
 
         return new EditorContext
         {
-            DocumentId = "current",
+            DocumentId = editorState.DocumentId,
             DocumentVersion = CurrentVersion,
             Canvas = new CanvasSize { Width = doc.Width, Height = doc.Height },
             Selection = selectedIds,

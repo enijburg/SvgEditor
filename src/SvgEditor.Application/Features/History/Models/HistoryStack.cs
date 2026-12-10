@@ -4,37 +4,53 @@ namespace SvgEditor.Web.Features.History.Models;
 
 public sealed class HistoryStack
 {
-    private readonly Stack<HistoryEntry> _undoStack = new();
-    private readonly Stack<HistoryEntry> _redoStack = new();
+    public const int DefaultCapacity = 100;
+    private readonly LinkedList<HistoryEntry> _undo = new();
+    private readonly LinkedList<HistoryEntry> _redo = new();
 
-    public bool CanUndo => _undoStack.Count > 0;
-    public bool CanRedo => _redoStack.Count > 0;
+    public HistoryStack(int capacity = DefaultCapacity)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        Capacity = capacity;
+    }
+
+    public int Capacity { get; }
+    public int UndoCount => _undo.Count;
+    public int RedoCount => _redo.Count;
+    public bool CanUndo => UndoCount > 0;
+    public bool CanRedo => RedoCount > 0;
 
     public void Push(HistoryEntry entry)
     {
-        _undoStack.Push(entry);
-        _redoStack.Clear();
+        Add(_undo, new HistoryEntry(entry.Description, entry.Snapshot.DeepClone()));
+        _redo.Clear();
     }
 
-    public SvgDocument? Undo(SvgDocument current)
+    public SvgDocument? Undo(SvgDocument current) => Transfer(current, _undo, _redo);
+
+    public SvgDocument? Redo(SvgDocument current) => Transfer(current, _redo, _undo);
+
+    private SvgDocument? Transfer(SvgDocument current, LinkedList<HistoryEntry> source, LinkedList<HistoryEntry> destination)
     {
-        if (!CanUndo) return null;
-        var entry = _undoStack.Pop();
-        _redoStack.Push(new HistoryEntry(entry.Description, current.DeepClone()));
+        if (source.Last is not { } last)
+            return null;
+
+        var entry = last.Value;
+        Add(destination, new HistoryEntry(entry.Description, current.DeepClone()));
+        source.RemoveLast();
         return entry.Snapshot;
     }
 
-    public SvgDocument? Redo(SvgDocument current)
+    private void Add(LinkedList<HistoryEntry> entries, HistoryEntry entry)
     {
-        if (!CanRedo) return null;
-        var entry = _redoStack.Pop();
-        _undoStack.Push(new HistoryEntry(entry.Description, current.DeepClone()));
-        return entry.Snapshot;
+        entries.AddLast(entry);
+        if (entries.Count > Capacity)
+            entries.RemoveFirst();
     }
 
     public void Clear()
     {
-        _undoStack.Clear();
-        _redoStack.Clear();
+        _undo.Clear();
+        _redo.Clear();
     }
 }

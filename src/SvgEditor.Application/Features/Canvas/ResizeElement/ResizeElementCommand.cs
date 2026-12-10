@@ -6,4 +6,5 @@ namespace SvgEditor.Web.Features.Canvas.ResizeElement;
 public sealed record ResizeElementCommand(
     IReadOnlyCollection<string> ElementIds,
     BoundingBox OriginalBounds,
-    BoundingBox UpdatedBounds) : IRequest<Unit>;
+    BoundingBox UpdatedBounds,
+    Guid? Gesture = null) : IRequest<Unit>;

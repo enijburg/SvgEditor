@@ -81,6 +81,45 @@ public sealed class SvgDocument : IJsonOnDeserialized
         return null;
     }
 
+    /// <summary>Compare source content without relying on object identity or derived geometry.</summary>
+    public bool ContentEquals(SvgDocument other) =>
+        ViewBox == other.ViewBox && Width.Equals(other.Width) && Height.Equals(other.Height) &&
+        AttributesEqual(Attributes, other.Attributes) &&
+        PrologComments.SequenceEqual(other.PrologComments) && EpilogComments.SequenceEqual(other.EpilogComments) &&
+        ElementsEqual(Elements, other.Elements);
+
+    private static bool AttributesEqual(Dictionary<string, string> left, Dictionary<string, string> right) =>
+        left.Count == right.Count && left.All(pair => right.TryGetValue(pair.Key, out var value) && pair.Value == value);
+
+    private static bool ElementsEqual(List<SvgElement> left, List<SvgElement> right)
+    {
+        if (left.Count != right.Count)
+            return false;
+
+        for (var index = 0; index < left.Count; index++)
+        {
+            var a = left[index];
+            var b = right[index];
+            if (a.GetType() != b.GetType() || a.Id != b.Id || a.Tag != b.Tag ||
+                !AttributesEqual(a.Attributes, b.Attributes))
+                return false;
+
+            var sameContent = (a, b) switch
+            {
+                (SvgGroup x, SvgGroup y) => ElementsEqual(x.Children, y.Children),
+                (SvgText x, SvgText y) => x.Content == y.Content,
+                (SvgComment x, SvgComment y) => x.Text == y.Text,
+                (SvgUnknown x, SvgUnknown y) => x.NamespaceUri == y.NamespaceUri && x.InnerXml == y.InnerXml,
+                _ => true
+            };
+
+            if (!sameContent)
+                return false;
+        }
+
+        return true;
+    }
+
     public SvgDocument DeepClone() => WithElements(Elements.Select(element => element.DeepClone()).ToList());
 
     public SvgDocument RemoveElements(IReadOnlyCollection<string> ids) => WithElements(RemoveFromList(Elements, ids));

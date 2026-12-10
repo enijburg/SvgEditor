@@ -8,15 +8,8 @@ public sealed class RedoHandler(EditorState editorState, HistoryStack historySta
 {
     public Task<Unit> Handle(RedoCommand request, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null || !historyStack.CanRedo) return Task.FromResult(Unit.Value);
-
-        var restored = historyStack.Redo(editorState.Document);
-        if (restored is not null)
-        {
-            editorState.Document = restored;
-            editorState.NotifyStateChanged();
-        }
-
+        cancellationToken.ThrowIfCancellationRequested();
+        editorState.RestoreHistory(historyStack, redo: true);
         return Task.FromResult(Unit.Value);
     }
 }

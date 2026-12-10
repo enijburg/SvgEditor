@@ -8,15 +8,8 @@ public sealed class UndoHandler(EditorState editorState, HistoryStack historySta
 {
     public Task<Unit> Handle(UndoCommand request, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null || !historyStack.CanUndo) return Task.FromResult(Unit.Value);
-
-        var restored = historyStack.Undo(editorState.Document);
-        if (restored is not null)
-        {
-            editorState.Document = restored;
-            editorState.NotifyStateChanged();
-        }
-
+        cancellationToken.ThrowIfCancellationRequested();
+        editorState.RestoreHistory(historyStack, redo: false);
         return Task.FromResult(Unit.Value);
     }
 }

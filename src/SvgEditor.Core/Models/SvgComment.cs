@@ -13,6 +13,6 @@ public sealed class SvgComment : SvgElement
 
     public override SvgElement WithOffset(double dx, double dy) => this;
     public override SvgElement WithResize(BoundingBox original, BoundingBox updated) => this;
-    public override SvgElement DeepClone() => new SvgComment { Id = Id, Text = Text };
+    public override SvgElement DeepClone() => new SvgComment { Id = Id, Text = Text, Attributes = new Dictionary<string, string>(Attributes) };
     public override BoundingBox? GetBoundingBox() => null;
 }

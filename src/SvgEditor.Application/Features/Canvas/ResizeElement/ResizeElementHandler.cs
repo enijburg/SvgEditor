@@ -7,15 +7,20 @@ public sealed class ResizeElementHandler(EditorState editorState) : IRequestHand
 {
     public Task<Unit> Handle(ResizeElementCommand request, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null)
-            throw new InvalidOperationException("No document loaded.");
+        editorState.Commit("Resize selection", doc => Resize(doc, request),
+            request.Gesture, cancellationToken);
+        return Task.FromResult(Unit.Value);
+    }
 
-        var doc = editorState.Document;
+    private static SvgDocument Resize(SvgDocument doc, ResizeElementCommand request)
+    {
+        ValidateBounds(request.OriginalBounds);
+        ValidateBounds(request.UpdatedBounds);
 
         // First pass: resize every selected element via its own WithResize.
         // For SvgText elements whose LinkedLineId matches a line being resized,
         // WithResize is a no-op; the path attribute update happens in the second pass.
-        foreach (var elementId in request.ElementIds)
+        foreach (var elementId in request.ElementIds.Distinct(StringComparer.Ordinal))
         {
             var element = doc.FindById(elementId);
             if (element is null) continue;
@@ -73,9 +78,15 @@ public sealed class ResizeElementHandler(EditorState editorState) : IRequestHand
             }
         }
 
-        editorState.Document = doc;
-        editorState.NotifyStateChanged();
-        return Task.FromResult(Unit.Value);
+        return doc;
+    }
+
+    private static void ValidateBounds(BoundingBox bounds)
+    {
+        if (!double.IsFinite(bounds.X) || !double.IsFinite(bounds.Y) ||
+            !double.IsFinite(bounds.Width) || !double.IsFinite(bounds.Height) ||
+            bounds.Width < 0 || bounds.Height < 0)
+            throw new ArgumentException("Resize bounds must be finite and non-negative.");
     }
 
     /// <summary>
