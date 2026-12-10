@@ -110,3 +110,12 @@ maintenance-only unlock override; review and commit regenerated locks
 before acceptance. No claim of Linux/WSL reproducibility is made until
 the corresponding validation passes. The new default and integrity
 checks require a fresh validation run. CI remains disabled.
+
+### Default locked-restore acceptance
+
+Revision 24cd2a06 passed ordinary local Windows validation
+(20261210-214515897, 15/15 phases, 853/853 tests, 90.44 s).
+The summary confirms default locked restore and mandatory coverage,
+and the lockfile integrity and browser phases passed. The Windows
+baseline is accepted; Linux/WSL acceptance and independently exercised
+negative lockfile-integrity scenarios remain separate. CI stays disabled.

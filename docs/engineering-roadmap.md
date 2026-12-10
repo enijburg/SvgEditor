@@ -277,3 +277,19 @@ pairs). Default locked restore and pre/post-validation lock integrity
 checks are now implemented on feature/dependency-lockfiles. Validate
 the new gate before consolidation; Linux/WSL reproducibility is not
 yet established. See docs/dependency-lockfiles.md.
+
+## Dependency locks — default gate accepted on Windows
+
+Feature revision 24cd2a06d7fa15424b14e0e64aa8b35d0e2fa34b passed
+session 20261210-214515897 with the normal invocation: 15/15 phases,
+853/853 tests, 90.44 s. Locked restore and all five coverage thresholds
+were enforced. Lockfile integrity was checked before restore, during
+evidence export and after browser acceptance. All ten committed locks
+and central package versions remain unchanged. The feature branch can
+be fast-forwarded into main; no application, test or validation-script
+changes are needed for this documentation-only acceptance record.
+
+Outstanding: Linux/WSL locked verification, historical linked-label
+rotation-pivot review, live Aspire resource startup/service discovery,
+authorized live Copilot CLI acceptance and production security readiness.
+CI remains owner-disabled.

@@ -142,3 +142,34 @@ Such runs are diagnostic only. The copyable summary identifies this mode.
 Do not enable CI. Windows verification of the new default and integrity
 guards is pending, as is Linux/WSL locked acceptance. No package or
 application code changes are included in this increment.
+
+## Phase 3 — Windows default-gate acceptance
+
+Revision 24cd2a06d7fa15424b14e0e64aa8b35d0e2fa34b passed Windows
+session 20261210-214515897 in 90.44 s using the ordinary
+Invoke-Validation.ps1 invocation, without switches. SDK 11.0.101;
+PowerShell 7.7.1; Windows 10.0.26200. All 15 phases and 853 tests
+passed (705 Web/Core/Application, 130 API/Contracts, 18 Chromium);
+zero failures or skips.
+
+The summary explicitly reported LOCKED (NuGet --locked-mode) and
+REQUIRED (95% line / 90% branch per assembly). The restore, lockfiles
+and final browser phase checks all passed, including committed/indexed
+content checks and comparison of archived SHA-256 evidence.
+
+| Assembly | Line % | Branch % |
+|---|---:|---:|
+| Core | 98.64 | 91.65 |
+| Application | 98.44 | 91.97 |
+| Web | 97.43 | 92.15 |
+| API | 97.14 | 93.60 |
+| Contracts | 95.10 | 93.01 |
+
+The ten-lockfile Windows baseline and mandatory locked-restore default
+are accepted. Consolidate by non-forced fast-forward to main. This
+acceptance record changes documentation only; the validated scripts,
+package declarations, lockfiles and application/test source are
+unchanged. No independent execution of negative integrity-check
+scenarios is claimed. Linux/WSL locked validation of this same graph
+remains outstanding; Windows acceptance does not establish that result.
+CI remains disabled.
