@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net11.0": {
+      "svgeditor.contracts": {
+        "type": "Project"
+      },
+      "svgeditor.core": {
+        "type": "Project"
+      }
+    }
+  }
+}
