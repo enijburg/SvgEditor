@@ -46,7 +46,8 @@ public sealed class CopilotSecurityPolicyTests
         foreach (var tool in tools)
         {
             Assert.IsTrue(tool.AdditionalProperties.TryGetValue("skip_permission", out var skip));
-            Assert.AreEqual<object?>(true, skip);
+            Assert.IsInstanceOfType<bool>(skip);
+            Assert.IsTrue((bool)skip);
         }
     }
 
