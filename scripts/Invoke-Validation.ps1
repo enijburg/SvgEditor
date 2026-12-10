@@ -249,7 +249,7 @@ try {
 
     $targets = @(
         @{ Name = 'web'; Project = 'tst/SvgEditor.Web.Tests/SvgEditor.Web.Tests.csproj'; Modules = @('SvgEditor.Core', 'SvgEditor.Application', 'SvgEditor.Web') },
-        @{ Name = 'api'; Project = 'tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj'; Modules = @('SvgEditor.Api') }
+        @{ Name = 'api'; Project = 'tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj'; Modules = @('SvgEditor.Api', 'SvgEditor.Contracts') }
     )
     foreach ($target in $targets) {
         $testDirectory = Join-Path $session ('tests/' + $target.Name)

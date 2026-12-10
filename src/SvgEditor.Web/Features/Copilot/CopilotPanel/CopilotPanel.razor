@@ -5,13 +5,30 @@
 @inject EditorContextBuilder ContextBuilder
 @inject CopilotCommandApplier CommandApplier
 @inject EditorState EditorState
+@inject NavigationManager Navigation
 
 <div class="copilot-panel">
     <h5 class="copilot-title">✨ Copilot</h5>
 
+    @if (!IsSecurePage)
+    {
+        <div class="copilot-error" role="alert">Open the editor over HTTPS to use Copilot.</div>
+    }
+    else
+    {
+        <div class="copilot-credential">
+            <label for="copilot-credential">Local operator credential</label>
+            <input id="copilot-credential" type="password" maxlength="64" autocomplete="off"
+                   @bind="_credential" @bind:event="oninput" disabled="@(_isLoading || _isApplying)" />
+            <button type="button" @onclick="ClearCredential" disabled="@(_isLoading || _isApplying)">Clear</button>
+            <small>Stored in this component's memory only. Selected-element summaries and your prompt are sent to Copilot.</small>
+        </div>
+    }
+
     <div class="copilot-input-area">
         <input type="text"
                class="copilot-input"
+               maxlength="@CopilotRequestPolicy.MaximumPromptLength"
                placeholder="e.g. Make the selected rectangle blue"
                @bind="_prompt"
                @bind:event="oninput"
@@ -19,7 +36,7 @@
                disabled="@(_isLoading || _isApplying)" />
         <button class="copilot-send-btn"
                 @onclick="OnPlanClicked"
-                disabled="@(string.IsNullOrWhiteSpace(_prompt) || _isLoading || _isApplying || EditorState.Document is null)">
+                disabled="@(!CanRequestPlan)">
             @if (_isLoading)
             {
                 <span>⏳</span>
@@ -51,11 +68,7 @@
                     @foreach (var cmd in _planResponse.Commands)
                     {
                         <div class="copilot-command">
-                            <span class="command-type">@CommandName(cmd)</span>
-                            @if (CommandTarget(cmd) is { } target)
-                            {
-                                <span class="command-target">→ @target</span>
-                            }
+                            <pre class="copilot-command-details">@CommandJson(cmd)</pre>
                         </div>
                     }
                 </div>
@@ -71,10 +84,11 @@
                 </div>
             }
 
-            @if (_planResponse.Validation.IsValid && _planResponse.Commands.Count > 0)
+            @if (_planResponse.Validation.IsValid && _planResponse.Commands.Count > 0 && _previewValidated && _planResponse.PlanId is not null)
             {
+                <p class="copilot-preview-status">Simulated against the current document. No changes have been applied.</p>
                 <div class="copilot-actions">
-                    <button class="copilot-apply-btn" @onclick="OnApplyClicked" disabled="@_isApplying">
+                    <button class="copilot-apply-btn" @onclick="OnApplyClicked" disabled="@(!CanApply)">
                         @if (_isApplying)
                         {
                             <span>Applying…</span>
@@ -101,16 +115,28 @@
 </div>
 
 @code {
-    private static string CommandName(SvgCommand command) =>
-        command.GetType().Name.Replace("Command", "", StringComparison.Ordinal);
-
-    private static string? CommandTarget(SvgCommand command) => command switch
+    private static readonly System.Text.Json.JsonSerializerOptions PreviewJson = new(System.Text.Json.JsonSerializerDefaults.Web)
     {
-        SetFillCommand fill => fill.ElementId,
-        SetStrokeCommand stroke => stroke.ElementId,
-        MoveElementCommand move => move.ElementId,
-        _ => null
+        WriteIndented = true
     };
+
+    private static string CommandJson(SvgCommand command) =>
+        System.Text.Json.JsonSerializer.Serialize(command, PreviewJson);
+
+    private bool IsSecurePage => new Uri(Navigation.BaseUri).Scheme == Uri.UriSchemeHttps;
+    private bool HasCredential => IsSecurePage && CopilotApiClient.IsOperatorCredential(_credential);
+    private bool CanRequestPlan => HasCredential && !_isLoading && !_isApplying &&
+        EditorState.Document is not null && !string.IsNullOrWhiteSpace(_prompt);
+    private bool CanApply => HasCredential && !_isLoading && !_isApplying && _previewValidated &&
+        _planResponse?.PlanId is not null && _planContext is not null && ContextBuilder.IsCurrent(_planContext);
+    private string _credential = "";
+    private bool _previewValidated;
+
+    private void ClearCredential()
+    {
+        _credential = "";
+        OnDismissClicked();
+    }
 
     private string _prompt = "";
     private bool _isLoading;
@@ -130,8 +156,9 @@
 
     private async Task OnPlanClicked()
     {
-        if (_isApplying || _isLoading)
+        if (!CanRequestPlan)
             return;
+        _previewValidated = false;
         _errorMessage = null;
         _planResponse = null;
         _applyResult = null;
@@ -146,11 +173,21 @@
                 Context = _planContext
             };
 
-            _planResponse = await ApiClient.PlanAsync(request);
+            if (!CopilotRequestPolicy.ValidatePlanRequest(request))
+                throw new InvalidOperationException("Select supported elements and enter a valid prompt.");
+
+            _planResponse = await ApiClient.PlanAsync(request, _credential);
+            if (_planResponse is { Validation.IsValid: true, PlanId: not null } plan)
+            {
+                _ = CommandApplier.PreviewCommands(plan.Commands, request.Context);
+                _previewValidated = true;
+            }
         }
         catch (Exception ex)
         {
-            _errorMessage = $"Failed to get plan: {ex.Message}";
+            _previewValidated = false;
+            _errorMessage = ex is HttpRequestException or InvalidOperationException
+                ? ex.Message : "Unable to generate or simulate the plan.";
         }
         finally
         {
@@ -160,7 +197,7 @@
 
     private async Task OnApplyClicked()
     {
-        if (_isApplying || _isLoading || _planResponse is null || _planContext is null)
+        if (!CanApply || _planResponse is null || _planContext is null)
             return;
 
         var plan = _planResponse;
@@ -180,12 +217,14 @@
             // Server-side validation
             var applyRequest = new ApplyRequest
             {
+                PlanId = plan.PlanId,
                 Commands = plan.Commands,
                 DocumentVersion = ContextBuilder.CurrentVersion,
                 Context = context
             };
 
-            var serverResult = await ApiClient.ApplyAsync(applyRequest);
+            var serverResult = await ApiClient.ApplyAsync(applyRequest, _credential);
+            _previewValidated = false; // a consumed or rejected approval always requires re-planning
 
             if (serverResult is null || !serverResult.Success)
             {
@@ -213,7 +252,9 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = $"Failed to apply: {ex.Message}";
+            _previewValidated = false;
+            _errorMessage = ex is HttpRequestException or InvalidOperationException
+                ? ex.Message : "Unable to apply the plan.";
         }
         finally
         {
@@ -223,8 +264,9 @@
 
     private void OnDismissClicked()
     {
-        if (_isApplying)
+        if (_isApplying || _isLoading)
             return;
+        _previewValidated = false;
         _planResponse = null;
         _planContext = null;
         _applyResult = null;

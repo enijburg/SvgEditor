@@ -1,10 +1,8 @@
 using System.Text.RegularExpressions;
-using SvgEditor.Api.Contracts;
-using SvgEditor.Api.Services;
 
-namespace SvgEditor.Api.Security;
+namespace SvgEditor.Api.Contracts;
 
-internal static partial class CopilotRequestPolicy
+public static partial class CopilotRequestPolicy
 {
     public const int MaximumBodyBytes = 64 * 1024;
     public const int MaximumPromptLength = 4000;
@@ -28,7 +26,7 @@ internal static partial class CopilotRequestPolicy
         value is null || double.IsFinite(value.Value) && Math.Abs(value.Value) <= MaximumGeometry &&
         (!nonNegative || value.Value >= 0);
 
-    internal static bool ValidateContext(EditorContext? context)
+    public static bool ValidateContext(EditorContext? context)
     {
         if (context is null || !IsIdentifier(context.DocumentId) || !IsIdentifier(context.DocumentVersion) ||
             context.Canvas is null || !IsGeometry(context.Canvas.Width, true) || !IsGeometry(context.Canvas.Height, true) ||
@@ -43,8 +41,8 @@ internal static partial class CopilotRequestPolicy
                 !ElementTypes.Contains(element.Type) ||
                 !IsGeometry(element.X) || !IsGeometry(element.Y) ||
                 !IsGeometry(element.Width, true) || !IsGeometry(element.Height, true) ||
-                element.Fill is not null && !CommandValidationService.IsSafeColor(element.Fill) ||
-                element.Stroke is not null && !CommandValidationService.IsSafeColor(element.Stroke))
+                element.Fill is not null && !CopilotCommandPolicy.IsSafeColor(element.Fill) ||
+                element.Stroke is not null && !CopilotCommandPolicy.IsSafeColor(element.Stroke))
                 return false;
         }
 
@@ -58,7 +56,7 @@ internal static partial class CopilotRequestPolicy
         return selection.SetEquals(ids);
     }
 
-    internal static bool ValidatePlanRequest(PlanRequest request) =>
+    public static bool ValidatePlanRequest(PlanRequest request) =>
         !string.IsNullOrWhiteSpace(request.Prompt) && request.Prompt.Length <= MaximumPromptLength &&
         ValidateContext(request.Context);
 }

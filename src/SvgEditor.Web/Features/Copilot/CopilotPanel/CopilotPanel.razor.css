@@ -133,3 +133,25 @@
     border: 1px solid rgba(248, 113, 113, 0.3);
     color: #fecaca;
 }
+
+.copilot-credential {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+}
+
+.copilot-credential input {
+    min-width: 0;
+    width: 100%;
+}
+
+.copilot-credential small, .copilot-preview-status {
+    font-size: 0.8rem;
+}
+
+.copilot-command-details {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
+    font-size: 0.78rem;
+}

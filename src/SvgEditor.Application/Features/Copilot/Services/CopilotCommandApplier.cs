@@ -12,25 +12,49 @@ public sealed class CopilotCommandApplier(EditorState editorState)
     public Task<bool> ApplyCommandsAsync(IReadOnlyList<SvgCommand> commands, string description,
         EditorContext? expectedContext = null, CancellationToken cancellationToken = default)
     {
-        if (expectedContext is not null && !new EditorContextBuilder(editorState).IsCurrent(expectedContext))
-            throw new InvalidOperationException("The document or selection has changed. Request a new Copilot plan.");
+        if (expectedContext is not null)
+            EnsureCurrentPlan(commands, expectedContext);
 
         var selection = (expectedContext?.Selection ?? editorState.SelectedElementIds.ToArray()).ToArray();
 
         // No asynchronous dispatch or I/O inside this transaction. Every command
         // operates on the same detached draft; failure discards the entire batch.
-        var committed = editorState.Commit(description, document =>
-        {
-            foreach (var command in commands)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                document = ApplyCommand(document, selection, command);
-            }
-
-            return document;
-        }, cancellationToken: cancellationToken);
+        var committed = editorState.Commit(description,
+            document => ApplyDraft(document, selection, commands, cancellationToken),
+            cancellationToken: cancellationToken);
 
         return Task.FromResult(committed);
+    }
+
+    /// <summary>Simulates the proposed operations against a detached current document; no state or history changes.</summary>
+    public bool PreviewCommands(IReadOnlyList<SvgCommand> commands, EditorContext expectedContext)
+    {
+        EnsureCurrentPlan(commands, expectedContext);
+        var original = editorState.Document!;
+        var draft = ApplyDraft(original.DeepClone(), expectedContext.Selection.ToArray(), commands, CancellationToken.None);
+        draft.ValidateIdentity();
+        ConnectorGraph.Refresh(draft, original);
+        return !original.ContentEquals(draft);
+    }
+
+    private void EnsureCurrentPlan(IReadOnlyList<SvgCommand> commands, EditorContext context)
+    {
+        if (!new EditorContextBuilder(editorState).IsCurrent(context))
+            throw new InvalidOperationException("The document or selection has changed. Request a new Copilot plan.");
+        if (!CopilotCommandPolicy.Validate(commands, context).IsValid)
+            throw new InvalidOperationException("The proposed commands are not valid for the selected elements.");
+    }
+
+    private static SvgDocument ApplyDraft(SvgDocument document, string[] selection,
+        IReadOnlyList<SvgCommand> commands, CancellationToken cancellationToken)
+    {
+        foreach (var command in commands)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            document = ApplyCommand(document, selection, command);
+        }
+
+        return document;
     }
 
     private static SvgDocument ApplyCommand(SvgDocument document, string[] selection, SvgCommand command) =>

@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
 using SvgEditor.Api.Contracts;
-using SvgEditor.Api.Security;
 
 namespace SvgEditor.Api.Services;
 
@@ -128,7 +127,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
             };
         }
 
-        var validation = new CommandValidationService().Validate(proposals, request.Context);
+        var validation = CopilotCommandPolicy.Validate(proposals, request.Context);
         return new PlanResponse
         {
             Summary = validation.IsValid ? FormatSummary(proposals) : "The generated plan was rejected.",
