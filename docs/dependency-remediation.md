@@ -34,3 +34,17 @@ A clean restore must resolve the complete graph without audit warnings, includin
 additional advisories revealed by the new graph. The build, MSTest suite and actual
 Copilot session smoke test must pass before these updates are accepted. Verify lock files
 on Windows and Linux; do not generate or edit lock files by hand. No audit suppression.
+
+## Windows validation evidence: 5e75ce70
+
+User-provided validation log, session 20261210-184311191, Release, SDK 11.0.101:
+
+- Restore: all six projects succeeded.
+- Audit: no vulnerable packages reported in any project by the configured sources.
+- Build: succeeded with zero errors and one ASPIRE010 warning.
+- Web tests: 195 passed, one failed (stale path-label expectation).
+- API tests: 51 passed, one failed (unavailable-CLI test assumed an unauthenticated environment).
+
+The follow-up enables the SDK-paired Aspire CLI bundle and removes the dependency
+on live Copilot in routine tests. Its validation is pending; the prior evidence
+must not be treated as a passing gate for the follow-up revision.

@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AspireUseCliBundle>true</AspireUseCliBundle>
+    <AspireCliInvocationMode>DnxPinned</AspireCliInvocationMode>
 
     <UserSecretsId>b0acad76-288c-47e4-860d-d0dad91a03ca</UserSecretsId>
   </PropertyGroup>

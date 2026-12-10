@@ -5,6 +5,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using SvgEditor.Api.Contracts;
 using SvgEditor.Api.Services;
+using SvgEditor.Api.Tests.Fakes;
 
 namespace SvgEditor.Api.Tests.Services;
 
@@ -275,21 +276,89 @@ public sealed class CopilotPlanningServiceToolTests
     [TestMethod]
     public async Task PlanAsync_WhenCopilotUnavailable_ReturnsUnavailableResponse()
     {
-        var service = new CopilotPlanningService(NullLogger<CopilotPlanningService>.Instance);
-        var request = new PlanRequest
+        await using var service = new CopilotPlanningService(
+            NullLogger<CopilotPlanningService>.Instance,
+            new FakeCopilotSessionRunner { StartFailure = new InvalidOperationException("CLI unavailable") });
+
+        var response = await service.PlanAsync(new PlanRequest
         {
             Prompt = "Make rect blue",
             Context = CreateContext("rect-1")
-        };
-
-        // The Copilot CLI is not installed in the test environment,
-        // so this should return a graceful error response
-        var response = await service.PlanAsync(request);
+        });
 
         Assert.IsFalse(response.Validation.IsValid);
         Assert.IsEmpty(response.Commands);
-        // Either Copilot is not available or session fails - both are expected
+        Assert.AreEqual("Copilot service is not available.", response.Summary);
+        Assert.IsNotEmpty(response.Validation.Issues);
+    }
+
+    [TestMethod]
+    public async Task PlanAsync_WhenSessionFails_ReturnsInvalidPlan()
+    {
+        await using var service = new CopilotPlanningService(
+            NullLogger<CopilotPlanningService>.Instance,
+            new FakeCopilotSessionRunner { SessionFailure = new InvalidOperationException("Session unavailable") });
+
+        var response = await service.PlanAsync(new PlanRequest
+        {
+            Prompt = "Make rect blue",
+            Context = CreateContext("rect-1")
+        });
+
+        Assert.IsFalse(response.Validation.IsValid);
+        Assert.IsEmpty(response.Commands);
+        Assert.AreEqual("Copilot session failed.", response.Summary);
+        Assert.IsNotEmpty(response.Validation.Issues);
+    }
+
+    [TestMethod]
+    public async Task PlanAsync_WithDeterministicToolInvocation_ReturnsValidatedCommand()
+    {
+        await using var service = new CopilotPlanningService(
+            NullLogger<CopilotPlanningService>.Instance,
+            new FakeCopilotSessionRunner
+            {
+                Execute = async tools =>
+                {
+                    await tools.Single(t => t.Name == "set_fill").InvokeAsync(
+                        new AIFunctionArguments(new Dictionary<string, object?>
+                        {
+                            ["elementId"] = "rect-1",
+                            ["fill"] = "#0000FF"
+                        }));
+                    return "Set rectangle fill to blue.";
+                }
+            });
+
+        var response = await service.PlanAsync(new PlanRequest
+        {
+            Prompt = "Make rect blue",
+            Context = CreateContext("rect-1")
+        });
+
+        Assert.IsTrue(response.Validation.IsValid);
+        Assert.HasCount(1, response.Commands);
+        var command = response.Commands[0] as SetFillCommand;
+        Assert.IsNotNull(command);
+        Assert.AreEqual("rect-1", command.ElementId);
+        Assert.AreEqual("#0000FF", command.Fill);
+        Assert.AreEqual("Set rectangle fill to blue.", response.Summary);
+    }
+
+    [TestMethod]
+    public async Task PlanAsync_WhenNoCommandsAreGenerated_ReturnsInvalidPlan()
+    {
+        await using var service = new CopilotPlanningService(
+            NullLogger<CopilotPlanningService>.Instance, new FakeCopilotSessionRunner());
+
+        var response = await service.PlanAsync(new PlanRequest
+        {
+            Prompt = "Make rect blue",
+            Context = CreateContext("rect-1")
+        });
+
+        Assert.IsFalse(response.Validation.IsValid);
+        Assert.IsEmpty(response.Commands);
         Assert.IsNotEmpty(response.Validation.Issues);
     }
 }
-

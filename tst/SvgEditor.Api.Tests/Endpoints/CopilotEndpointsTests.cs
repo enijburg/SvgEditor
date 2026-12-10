@@ -1,7 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
 using SvgEditor.Api.Contracts;
+using SvgEditor.Api.Services;
+using SvgEditor.Api.Tests.Fakes;
 
 namespace SvgEditor.Api.Tests.Endpoints;
 
@@ -14,7 +21,26 @@ public sealed class CopilotEndpointsTests
     [ClassInitialize]
     public static void ClassInit(TestContext _)
     {
-        _factory = new WebApplicationFactory<Program>();
+        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<CopilotPlanningService>();
+                services.AddSingleton(_ => new CopilotPlanningService(
+                    NullLogger<CopilotPlanningService>.Instance,
+                    new FakeCopilotSessionRunner
+                    {
+                        Execute = async tools =>
+                        {
+                            await tools.Single(t => t.Name == "set_fill").InvokeAsync(
+                                new AIFunctionArguments(new Dictionary<string, object?>
+                                {
+                                    ["elementId"] = "rect-12",
+                                    ["fill"] = "#0000FF"
+                                }));
+                            return "Set rectangle fill to blue.";
+                        }
+                    }));
+            }));
         _client = _factory.CreateClient();
     }
 
@@ -55,15 +81,18 @@ public sealed class CopilotEndpointsTests
 
         var response = await _client!.PostAsJsonAsync("/api/copilot/plan", request);
 
-        // The endpoint always returns 200 OK with a PlanResponse
-        // (Copilot CLI may not be available in test environment)
+        // Exercise the real planner and HTTP serialization without launching the external CLI.
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
 
         var result = await response.Content.ReadFromJsonAsync<PlanResponse>();
         Assert.IsNotNull(result);
-        Assert.IsNotNull(result.Validation);
-        Assert.IsNotNull(result.Commands);
-        Assert.IsNotNull(result.Summary);
+        Assert.IsTrue(result.Validation.IsValid);
+        Assert.HasCount(1, result.Commands);
+        var command = result.Commands[0] as SetFillCommand;
+        Assert.IsNotNull(command);
+        Assert.AreEqual("rect-12", command.ElementId);
+        Assert.AreEqual("#0000FF", command.Fill);
+        Assert.AreEqual("Set rectangle fill to blue.", result.Summary);
     }
 
     [TestMethod]

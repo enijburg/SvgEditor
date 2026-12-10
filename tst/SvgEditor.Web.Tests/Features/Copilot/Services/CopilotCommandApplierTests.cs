@@ -716,15 +716,18 @@ public sealed class CopilotCommandApplierTests
     }
 
     [TestMethod]
-    public async Task PlaceTextOnLine_WithSvgPath_DoesNotSetTransform()
+    [DataRow("M 50 110 Q 225 30 300 200")]
+    [DataRow("M 300 200 Q 225 30 50 110")]
+    public async Task PlaceTextOnLine_WithSvgPath_SetsUprightRotation(string pathData)
     {
-        // SvgPath arrows use arbitrary curves — no rotation transform is added for them.
+        // The current editor derives the label direction from the path endpoints.
+        // Reversing the path must not turn the text upside down.
         var arrow = new SvgPath
         {
             Id = "p1",
             Attributes = new Dictionary<string, string>
             {
-                ["d"] = "M 50 110 Q 225 30 300 200",
+                ["d"] = pathData,
                 ["fill"] = "none",
                 ["stroke"] = "#333333"
             }
@@ -748,6 +751,14 @@ public sealed class CopilotCommandApplierTests
 
         var updatedText = (SvgText)state.Document!.FindById("t1")!;
         Assert.AreEqual("p1", updatedText.Attributes["data-line-id"]);
-        Assert.IsFalse(updatedText.Attributes.ContainsKey("transform"));
+        Assert.AreEqual(pathData, updatedText.Attributes["path"]);
+        var transform = updatedText.Attributes["transform"];
+        Assert.IsTrue(transform.StartsWith("rotate(", StringComparison.Ordinal));
+        var parts = transform["rotate(".Length..^1].Split(',');
+        Assert.HasCount(3, parts);
+        var angle = double.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.AreEqual(Math.Atan2(90, 250) * 180.0 / Math.PI, angle, 0.0001);
+        Assert.AreEqual("0", parts[1]);
+        Assert.AreEqual("0", parts[2]);
     }
 }

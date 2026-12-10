@@ -29,7 +29,7 @@ try {
     if ($VerifyFormat) {
         Invoke-Phase 'format' @('format', 'SvgEditor.slnx', '--verify-no-changes', '--no-restore')
     }
-    Invoke-Phase 'build' @('build', 'SvgEditor.slnx', '-c', $Configuration, '--no-restore')
+    Invoke-Phase 'build' @('build', 'SvgEditor.slnx', '-c', $Configuration, '--no-restore', '-warnaserror')
     Invoke-Phase 'test' @('test', 'SvgEditor.slnx', '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', (Join-Path $session 'tests'))
     Write-Host "Validation PASSED: $session"
 }

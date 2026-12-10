@@ -34,3 +34,13 @@ security changes, not the separate net11.0/Aspire 17 migration. Remove explicit 
 references only when a dependency graph audit proves the upstream floors are sufficient.
 
 Relevant advisories and acceptance criteria are recorded in [dependency remediation](../dependency-remediation.md).
+
+## Deterministic validation follow-up
+
+Use the SDK-paired Aspire CLI bundle (AspireUseCliBundle=true, DnxPinned)
+rather than suppressing ASPIRE010. Treat MSBuild warnings as errors explicitly
+in the validation build. Keep the actual Copilot runtime behind an internal
+session-runner boundary. Ordinary unit and HTTP integration tests use a fake
+session runner to exercise tool invocation, validation, serialization and error
+handling independently of the local CLI, account and external model. A separate
+live smoke test remains necessary before accepting the Copilot integration.

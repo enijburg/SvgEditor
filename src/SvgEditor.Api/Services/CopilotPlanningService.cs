@@ -1,39 +1,25 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json;
-using GitHub.Copilot.SDK;
 using Microsoft.Extensions.AI;
 using SvgEditor.Api.Contracts;
 
 namespace SvgEditor.Api.Services;
 
-public sealed class CopilotPlanningService(ILogger<CopilotPlanningService> logger) : IAsyncDisposable
+public sealed class CopilotPlanningService : IAsyncDisposable
 {
-    private CopilotClient? _client;
-    private readonly SemaphoreSlim _clientLock = new(1, 1);
+    private readonly ILogger<CopilotPlanningService> logger;
+    private readonly ICopilotSessionRunner runner;
 
-    private async Task<CopilotClient> GetClientAsync()
+    public CopilotPlanningService(ILogger<CopilotPlanningService> logger)
+        : this(logger, new CopilotSessionRunner(logger))
     {
-        if (_client is not null)
-            return _client;
+    }
 
-        await _clientLock.WaitAsync();
-        try
-        {
-            if (_client is not null)
-                return _client;
-
-            _client = new CopilotClient(new CopilotClientOptions
-            {
-                Logger = logger,
-            });
-            await _client.StartAsync();
-            return _client;
-        }
-        finally
-        {
-            _clientLock.Release();
-        }
+    internal CopilotPlanningService(ILogger<CopilotPlanningService> logger, ICopilotSessionRunner runner)
+    {
+        this.logger = logger;
+        this.runner = runner;
     }
 
     public async Task<PlanResponse> PlanAsync(PlanRequest request, CancellationToken cancellationToken = default)
@@ -44,10 +30,13 @@ public sealed class CopilotPlanningService(ILogger<CopilotPlanningService> logge
 
         var systemMessage = BuildSystemMessage(request.Context);
 
-        CopilotClient client;
         try
         {
-            client = await GetClientAsync();
+            await runner.EnsureStartedAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -67,7 +56,11 @@ public sealed class CopilotPlanningService(ILogger<CopilotPlanningService> logge
         string assistantMessage;
         try
         {
-            assistantMessage = await RunSessionAsync(client, systemMessage, request.Prompt, tools, cancellationToken);
+            assistantMessage = await runner.RunAsync(systemMessage, request.Prompt, tools, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -105,60 +98,6 @@ public sealed class CopilotPlanningService(ILogger<CopilotPlanningService> logge
             Commands = commands,
             Validation = validation
         };
-    }
-
-    private static async Task<string> RunSessionAsync(
-        CopilotClient client,
-        string systemMessage,
-        string prompt,
-        List<AIFunction> tools,
-        CancellationToken cancellationToken)
-    {
-        var assistantContent = "";
-        var done = new TaskCompletionSource();
-
-        await using var session = await client.CreateSessionAsync(new SessionConfig
-        {
-            Model = "gpt-4.1",
-            SystemMessage = new SystemMessageConfig
-            {
-                Mode = SystemMessageMode.Append,
-                Content = systemMessage,
-            },
-            Tools = tools,
-            AvailableTools = tools.Select(t => t.Name).ToList(),
-            OnPermissionRequest = PermissionHandler.ApproveAll,
-        });
-
-        using var errorCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        errorCts.CancelAfter(TimeSpan.FromSeconds(30));
-
-        using var registration = errorCts.Token.Register(() =>
-        {
-            if (!done.Task.IsCompleted)
-                done.TrySetException(new TimeoutException("Copilot session timed out after 30 seconds."));
-        });
-
-        using var subscription = session.On(evt =>
-        {
-            switch (evt)
-            {
-                case AssistantMessageEvent msg:
-                    assistantContent = msg.Data.Content ?? assistantContent;
-                    break;
-                case SessionIdleEvent:
-                    done.TrySetResult();
-                    break;
-                case SessionErrorEvent err:
-                    done.TrySetException(new InvalidOperationException(err.Data.Message ?? "Unknown session error"));
-                    break;
-            }
-        });
-
-        await session.SendAsync(new MessageOptions { Prompt = prompt });
-        await done.Task;
-
-        return assistantContent;
     }
 
     internal static List<AIFunction> CreateToolsForTesting(EditorContext context, List<SvgCommand> commands)
@@ -382,22 +321,5 @@ public sealed class CopilotPlanningService(ILogger<CopilotPlanningService> logge
         return string.Join(". ", parts) + ".";
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        if (_client is not null)
-        {
-            try
-            {
-                await _client.StopAsync();
-            }
-            catch
-            {
-                // Best-effort cleanup
-            }
-
-            await _client.DisposeAsync();
-        }
-
-        _clientLock.Dispose();
-    }
+    public ValueTask DisposeAsync() => runner.DisposeAsync();
 }
