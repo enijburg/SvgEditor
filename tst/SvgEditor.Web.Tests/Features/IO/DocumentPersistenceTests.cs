@@ -45,7 +45,7 @@ public sealed class DocumentPersistenceTests
         await storage.SetAsync(StorageKeys.ActiveDocument, doc);
         var restored = await storage.GetAsync<SvgDocument>(StorageKeys.ActiveDocument);
         Assert.IsNotNull(restored);
-        Assert.AreEqual(doc.Elements.Count, restored.Elements.Count);
+        Assert.HasCount(doc.Elements.Count, restored.Elements);
         for (var index = 0; index < doc.Elements.Count; index++)
         {
             Assert.AreEqual(doc.Elements[index].GetType(), restored.Elements[index].GetType());
