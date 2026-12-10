@@ -13,7 +13,8 @@ param(
     [switch]$LockedRestore,
     [switch]$VerifyFormat,
     [switch]$EnforceCoverage,
-    [switch]$NoProgress
+    [switch]$NoProgress,
+    [switch]$InstallBrowserDependencies
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,7 +26,7 @@ New-Item -ItemType Directory -Path $session -Force | Out-Null
 $startedUtc = [DateTime]::UtcNow
 $stepNames = @('sdk', 'sdk-info', 'architecture', 'restore', 'audit')
 if ($VerifyFormat) { $stepNames += 'format' }
-$stepNames += @('build', 'lockfiles', 'test-web', 'coverage-web', 'test-api', 'coverage-api', 'coverage')
+$stepNames += @('build', 'lockfiles', 'test-web', 'coverage-web', 'test-api', 'coverage-api', 'coverage', 'browser-publish', 'browser-install', 'test-browser')
 $steps = @($stepNames | ForEach-Object {
     [pscustomobject]@{
         name = $_
@@ -207,6 +208,8 @@ Write-Host "Logs: $session"
 $failed = $false
 $validationError = $null
 $previousConsoleOutputEncoding = $null
+$previousBrowserWebroot = $env:SVGEDITOR_BROWSER_WEBROOT
+$previousBrowserArtifacts = $env:SVGEDITOR_BROWSER_ARTIFACTS
 $revision = $null
 Push-Location $root
 try {
@@ -303,6 +306,37 @@ try {
             throw 'Coverage gate failed (95% line / 90% branch).'
         }
     }
+
+    # Publish into an isolated temporary directory rather than the evidence
+    # directory: preserve logs/results, not a second copy of the entire runtime.
+    $browserPublish = Join-Path ([IO.Path]::GetTempPath()) "svgeditor-browser-$sessionName-$([Guid]::NewGuid().ToString('N'))"
+    try {
+        Invoke-Phase 'browser-publish' @('publish', 'src/SvgEditor.Web/SvgEditor.Web.csproj', '-c', $Configuration,
+            '--no-restore', '-warnaserror', '-o', $browserPublish)
+        $env:SVGEDITOR_BROWSER_WEBROOT = Join-Path $browserPublish 'wwwroot'
+        $env:SVGEDITOR_BROWSER_ARTIFACTS = Join-Path $session 'browser'
+        New-Item -ItemType Directory -Path $env:SVGEDITOR_BROWSER_ARTIFACTS -Force | Out-Null
+
+        Invoke-Phase -Name 'browser-install' -Work {
+            $installer = Join-Path $root "tst/SvgEditor.Browser.Tests/bin/$Configuration/net10.0/playwright.ps1"
+            if (-not (Test-Path -LiteralPath $installer)) { throw "Playwright installer not found: $installer" }
+            $installArguments = @('install')
+            if ($IsLinux -and ($InstallBrowserDependencies -or $env:CI -eq 'true')) {
+                $installArguments += '--with-deps'
+            }
+            $installArguments += 'chromium'
+            & pwsh -NoLogo -NoProfile -File $installer @installArguments
+            if ($LASTEXITCODE -ne 0) { throw "Playwright installation failed (exit $LASTEXITCODE)." }
+        }
+        Invoke-Phase 'test-browser' @('test', 'tst/SvgEditor.Browser.Tests/SvgEditor.Browser.Tests.csproj',
+            '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory',
+            (Join-Path $session 'tests/browser'))
+    }
+    finally {
+        if (Test-Path -LiteralPath $browserPublish) {
+            Remove-Item -LiteralPath $browserPublish -Recurse -Force
+        }
+    }
 }
 catch {
     $failed = $true
@@ -327,6 +361,8 @@ finally {
         Write-Warning "Unable to restore console encoding: $($_.Exception.Message)"
     }
     finally {
+        $env:SVGEDITOR_BROWSER_WEBROOT = $previousBrowserWebroot
+        $env:SVGEDITOR_BROWSER_ARTIFACTS = $previousBrowserArtifacts
         Pop-Location
     }
 }

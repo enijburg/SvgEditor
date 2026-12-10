@@ -11,5 +11,6 @@
   <Folder Name="/tst/">
     <Project Path="tst/SvgEditor.Web.Tests/SvgEditor.Web.Tests.csproj" />
     <Project Path="tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj" />
+    <Project Path="tst/SvgEditor.Browser.Tests/SvgEditor.Browser.Tests.csproj" />
   </Folder>
 </Solution>
