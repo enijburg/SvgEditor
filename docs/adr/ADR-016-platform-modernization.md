@@ -59,3 +59,14 @@ is still separate. This does not claim production deployment readiness.
 - https://aspire.dev/get-started/aspire-sdk/
 - https://www.nuget.org/packages/Aspire.Hosting.AppHost/17.0.1
 - https://www.nuget.org/packages/Aspire.Hosting.Dotnet/17.0.1
+
+## .NET 11 JavaScript interop diagnostics
+
+The first net11.0 restore/audit succeeded locally, but BL0016 rejected six
+unguarded interop calls. Catch expected runtime failures at the interop
+boundary; storage failures propagate to restore/autosave handling, canvas
+initialization reports a retryable error, and disposal always releases the
+managed reference. Restricted-source export confirmation must succeed before
+download. No analyzer suppression. Failure-path tests extend acceptance to
+453 regression cases, including the eight new
+storage/browser cases.

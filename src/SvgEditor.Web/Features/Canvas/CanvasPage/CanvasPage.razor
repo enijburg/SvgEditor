@@ -20,6 +20,13 @@
 <div class="canvas-page">
     <Toolbar />
     <div class="canvas-area">
+        @if (_canvasError is not null)
+        {
+            <div role="alert" class="text-warning">
+                <p>@_canvasError</p>
+                <button type="button" class="btn btn-outline-secondary" @onclick="RetryCanvasInitialization">Retry canvas interaction</button>
+            </div>
+        }
         @if (_restoreError is not null && EditorState.Document is null)
         {
             <p role="alert" class="text-warning">@_restoreError</p>
@@ -63,6 +70,7 @@
 
 @code {
     private string? _restoreError;
+    private string? _canvasError;
     private ElementReference _svgRef;
     private DotNetObjectReference<CanvasPage>? _dotNetRef;
     private Guid? _gesture;
@@ -97,7 +105,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_canvasInitialized && EditorState.Document is not null)
+        if (!_canvasInitialized && _canvasError is null && EditorState.Document is not null)
         {
             await InitCanvas();
         }
@@ -108,8 +116,23 @@
         if (_canvasInitialized) return;
         _canvasInitialized = true;
         _dotNetRef = DotNetObjectReference.Create(this);
-        await JSRuntime.InvokeVoidAsync("svgEditorCanvas.initCanvas", _dotNetRef, _svgRef);
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("svgEditorCanvas.initCanvas", _dotNetRef, _svgRef);
+        }
+        catch (Exception exception) when (exception is JSException or OperationCanceledException or InvalidOperationException)
+        {
+            _canvasInitialized = false;
+            _dotNetRef.Dispose();
+            _dotNetRef = null;
+            // Do not retry on every render. Wait for explicit user action,
+            // preserving the loaded document and its editing history.
+            _canvasError = "Unable to initialize canvas interaction.";
+            await InvokeAsync(StateHasChanged);
+        }
     }
+
+    private void RetryCanvasInitialization() => _canvasError = null;
 
     private void OnEditorStateChanged()
     {
@@ -376,7 +399,20 @@
     {
         EndGesture();
         EditorState.OnStateChanged -= OnEditorStateChanged;
-        await JSRuntime.InvokeVoidAsync("svgEditorCanvas.dispose");
-        _dotNetRef?.Dispose();
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("svgEditorCanvas.dispose");
+        }
+        catch (Exception exception) when (exception is JSException or OperationCanceledException or InvalidOperationException)
+        {
+            // The browser runtime may no longer be reachable during teardown.
+            // Managed callback ownership must still be released.
+        }
+        finally
+        {
+            _dotNetRef?.Dispose();
+            _dotNetRef = null;
+            _canvasInitialized = false;
+        }
     }
 }

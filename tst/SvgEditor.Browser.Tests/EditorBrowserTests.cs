@@ -475,6 +475,70 @@ public sealed class EditorBrowserTests(TestContext testContext)
     }
 
     [TestMethod]
+    public async Task CanvasInteropInitializationFailure_CanRetryWithoutLosingDocument()
+    {
+        await Page.EvaluateAsync("""
+            () => {
+                const initialize = window.svgEditorCanvas.initCanvas;
+                window.svgEditorCanvas.initCanvas = (...args) => {
+                    window.svgEditorCanvas.initCanvas = initialize;
+                    throw new Error("Synthetic canvas initialization failure");
+                };
+            }
+            """);
+        await OpenAsync(BasicSvg, expectCanvas: false);
+        var alert = Page.Locator(".canvas-area [role='alert']");
+        await alert.WaitForAsync();
+        Assert.Contains("Unable to initialize canvas interaction", await alert.InnerTextAsync());
+        Assert.IsTrue(await Element("a").IsVisibleAsync());
+
+        await Button("Retry canvas interaction").ClickAsync();
+        await WaitForInputIdleAsync();
+        await alert.WaitForAsync(new LocatorWaitForOptions { State = WaitForSelectorState.Detached });
+        await DragAsync(60, 60, 80, 60);
+        await WaitNumberAsync(Canvas + " [data-element-id='a']", "x", 50);
+        await Button("Undo").ClickAsync();
+        await WaitNumberAsync(Canvas + " [data-element-id='a']", "x", 30, 0.001);
+    }
+
+    [TestMethod]
+    public async Task RestrictedExportConfirmationFailure_PreventsDownloadAndAllowsRetry()
+    {
+        var input = BasicSvg.Replace("<rect data-element-id=", "<rect onclick=\"void(0)\" data-element-id=",
+            StringComparison.Ordinal);
+        await OpenAsync(input);
+        await Page.Locator(".toolbar [role='alert']").WaitForAsync();
+        await Page.EvaluateAsync("""
+            () => {
+                const confirm = window.svgEditorFile.confirmSourceExport;
+                window.svgEditorFile.confirmSourceExport = () => {
+                    window.svgEditorFile.confirmSourceExport = confirm;
+                    throw new Error("Synthetic confirmation failure");
+                };
+            }
+            """);
+        var downloads = 0;
+        Page.Download += (_, _) => Interlocked.Increment(ref downloads);
+        await Button("Save").ClickAsync();
+        await Page.WaitForFunctionAsync("""
+            () => document.querySelector(".toolbar [role='alert']")?.textContent.includes("Unable to export the SVG")
+            """);
+        Assert.AreEqual(0, Volatile.Read(ref downloads));
+        Assert.IsTrue(await Element("a").IsVisibleAsync());
+
+        Page.Dialog += AcceptDialog;
+        try
+        {
+            var output = await DownloadAsync();
+            Assert.Contains("onclick=", output);
+        }
+        finally
+        {
+            Page.Dialog -= AcceptDialog;
+        }
+    }
+
+    [TestMethod]
     public async Task PersistentConnector_ReroutesWithEndpointAndRestoresOnUndo()
     {
         const string input = """

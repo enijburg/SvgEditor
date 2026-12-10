@@ -57,3 +57,9 @@ Revision 7f577239 passed all 12 Chromium cases on local Windows and Linux CI.
 The migration to net11.0 requires rerunning the same full suite, without
 skips or changed assertions. The installer path is resolved from the shared
 TargetFramework in Directory.Build.props.
+
+The net11.0 migration adds browser fault-injection cases for a one-time canvas
+initialization failure (explicit retry, document preserved) and a failed
+restricted-export confirmation (no download until a successful explicit
+confirmation). They exercise the real interop error-handling paths; the
+injected failures do not replace the ordinary interaction tests.

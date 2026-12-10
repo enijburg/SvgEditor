@@ -131,3 +131,11 @@ Platform modernization: feature/platform-modernization, all projects net11.0,
 SDK 11.0.101, framework and hosting integration patch updates, Aspire 17.0.1
 path-based resources, updated architecture guardrails and retained browser gates.
 See ADR-016. Full cross-platform validation and live AppHost acceptance pending.
+
+Platform revision 1e009f0f: Windows session 20261210-200645706 passed SDK,
+architecture, restore and dependency audit; build stopped at six BL0016
+(.NET 11 JS interop exception handling) diagnostics in browser storage, canvas
+initialization/teardown and export confirmation. Corrected these boundaries
+without disabling BL0016, kept storage failures explicit, added recoverable
+canvas initialization and fail-closed export confirmation. Six storage and two
+browser failure-path regression cases added. Revalidation pending.
