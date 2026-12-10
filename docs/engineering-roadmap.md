@@ -59,3 +59,8 @@ Architecture revision fa4adccc: Windows session 20261210-191012360, all 12 phase
 PASS, 293 tests, 25.27 s. Core line/branch 80.44%/78.55%, Application
 82.76%/80.60%, Web 26.86%/31.25%, API 82.34%/64.63%. Assembly-specific
 measurements supersede the prior combined Web coverage baseline.
+
+Document transactions: feature/document-transactions. Detached-draft commits,
+monotonic revision/document identity, bounded history, gesture tokens, stale-plan
+rejection, shared style/move operations and commit-only serialized autosave.
+See ADR-011. Validation and browser-level acceptance pending.
