@@ -45,6 +45,8 @@ internal static class ConnectorEdits
     public static SvgDocument Update(SvgDocument document, string connectorId, ConnectorDefinition definition)
     {
         var path = RequireConnector(document, connectorId);
+        _ = DocumentEdits.RequireElement(document, definition.SourceElementId);
+        _ = DocumentEdits.RequireElement(document, definition.TargetElementId);
         ConnectorMetadata.WriteConnector(path, definition);
         return document;
     }

@@ -41,7 +41,7 @@
                  @ref="_svgRef">
                 @foreach (var element in EditorState.Document.Elements)
                 {
-                    <SvgElementRenderer Element="element" SelectedIds="EditorState.SelectedElementIds" />
+                    <SvgElementRenderer @key="element.Id" Element="element" SelectedIds="EditorState.SelectedElementIds" />
                 }
                 <SelectionDecorator Elements="GetSelectedElements()" Document="EditorState.Document" />
                 @if (_fenceRect is not null)

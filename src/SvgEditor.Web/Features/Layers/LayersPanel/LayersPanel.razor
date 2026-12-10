@@ -43,7 +43,7 @@
         <div class="action-row">
             <button type="button" disabled="@(!CanConnect)" @onclick="Connect">Connect selection</button>
             <button type="button" disabled="@(!CanBindLabel)" @onclick="BindLabel">Bind label</button>
-            <button type="button" disabled="@(Single is not SvgText || !ConnectorMetadata.IsManagedLabel(Single))" @onclick="DetachLabel">Detach label</button>
+            <button type="button" disabled="@(!CanDetachLabel)" @onclick="DetachLabel">Detach label</button>
         </div>
     </section>
     <section>
@@ -146,7 +146,7 @@
                 @if (Single is SvgText text)
                 {
                     <label>Text content
-                        <textarea aria-label="Text content" maxlength="4096" @onchange="args => Set(PresentationProperty.TextContent, args)">@text.Content</textarea>
+                        <textarea aria-label="Text content" maxlength="4096" value="@text.Content" @onchange="args => Set(PresentationProperty.TextContent, args)"></textarea>
                     </label>
                 }
             }
@@ -176,6 +176,7 @@
     private bool HasSelection => Selected.Count > 0;
     private bool CanConnect => Selected.Count == 2 && Selected.All(element => !ConnectorMetadata.IsDerived(element) &&
         element is not (SvgUnknown or SvgComment));
+    private bool CanDetachLabel => Single is SvgText text && ConnectorMetadata.IsManagedLabel(text);
     private bool CanBindLabel => Selected.Count == 2 && Selected.Count(ConnectorMetadata.IsConnector) == 1 &&
         Selected.Count(element => element is SvgText) == 1;
 
@@ -225,9 +226,7 @@
         InvokeAsync(StateHasChanged);
     }
 
-    private Task Execute(Func<Task> action) => ExecuteAsync(action);
-
-    private async Task ExecuteAsync(Func<Task> action)
+    private async Task Execute(Func<Task> action)
     {
         _error = null;
         try { await action(); }

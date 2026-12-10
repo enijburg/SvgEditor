@@ -9,6 +9,7 @@ public static class LayerPolicy
     public const string LayerAttribute = "data-svg-editor-layer";
     public const string NameAttribute = "data-svg-editor-layer-name";
     public const string LockedAttribute = "data-svg-editor-layer-locked";
+    public const string PreviousDisplayAttribute = "data-svg-editor-layer-display";
 
     public static bool IsLayer(SvgElement element) =>
         element is SvgGroup && element.Attributes.GetValueOrDefault(LayerAttribute) == "1";
@@ -26,7 +27,7 @@ public static class LayerPolicy
     public static bool IsProtected(SvgElement element) => IsHidden(element) || IsLocked(element);
 
     public static bool IsMetadataAttribute(string name) =>
-        name is LayerAttribute or NameAttribute or LockedAttribute;
+        name is LayerAttribute or NameAttribute or LockedAttribute or PreviousDisplayAttribute;
 
     public static bool CanEdit(SvgDocument document, string id) =>
         Find(document.Elements, id, ancestorsProtected: false, configureLayer: false);

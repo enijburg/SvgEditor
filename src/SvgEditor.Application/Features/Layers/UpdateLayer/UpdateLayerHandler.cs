@@ -20,10 +20,21 @@ public sealed class UpdateLayerHandler(EditorState state) : IRequestHandler<Upda
                 if (layer.Attributes.GetValueOrDefault("style", "").Split(';')
                     .Any(part => string.Equals(part.Split(':', 2)[0].Trim(), "display", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException("Layer visibility is controlled by imported inline CSS.");
-                if (!visible)
+                if (!visible && !LayerPolicy.IsHidden(layer))
+                {
+                    if (layer.Attributes.TryGetValue("display", out var previousDisplay))
+                        layer.Attributes[LayerPolicy.PreviousDisplayAttribute] = previousDisplay;
+                    else
+                        layer.Attributes.Remove(LayerPolicy.PreviousDisplayAttribute);
                     layer.Attributes["display"] = "none";
-                else if (LayerPolicy.IsHidden(layer))
-                    layer.Attributes.Remove("display");
+                }
+                else if (visible && LayerPolicy.IsHidden(layer))
+                {
+                    if (layer.Attributes.Remove(LayerPolicy.PreviousDisplayAttribute, out var previousDisplay))
+                        layer.Attributes["display"] = previousDisplay;
+                    else
+                        layer.Attributes.Remove("display");
+                }
             }
             if (request.Locked is { } locked)
             {

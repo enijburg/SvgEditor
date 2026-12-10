@@ -7,7 +7,7 @@
     <g @attributes="SvgRenderPolicy.AttributesFor(group)">
         @foreach (var child in group.Children)
         {
-            <SvgElementRenderer Element="child" SelectedIds="SelectedIds" />
+            <SvgElementRenderer @key="child.Id" Element="child" SelectedIds="SelectedIds" />
         }
     </g>
 }
