@@ -36,7 +36,7 @@ public static class ConnectorGraph
             if (!elements.TryGetValue(definition.SourceElementId, out var source) ||
                 !elements.TryGetValue(definition.TargetElementId, out var target))
             {
-                if (previous?.FindById(element.Id) is { } old &&
+                if (previous is not null && previous.FindById(element.Id) is { } old &&
                     ConnectorMetadata.ReadConnector(old) == definition &&
                     previous.FindById(definition.SourceElementId) is not null &&
                     previous.FindById(definition.TargetElementId) is not null)
@@ -78,7 +78,7 @@ public static class ConnectorGraph
                 var connectorWasRemoved = deleted.Contains(binding.ConnectorId) ||
                     !elements.ContainsKey(binding.ConnectorId);
 
-                if (connectorWasRemoved && previous?.FindById(text.Id) is { } old &&
+                if (connectorWasRemoved && previous is not null && previous.FindById(text.Id) is { } old &&
                     ConnectorMetadata.ReadLabel(old) == binding &&
                     previous.FindById(binding.ConnectorId) is { } previousConnector &&
                     ConnectorMetadata.IsConnector(previousConnector))

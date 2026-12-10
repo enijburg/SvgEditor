@@ -3,20 +3,12 @@ using System.Globalization;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Api.Contracts;
 using SvgEditor.Web.Shared.Editing;
-using System.Xml.Linq;
+using SvgEditor.Core.Connectors;
 
 namespace SvgEditor.Web.Features.Copilot.Services;
 
 public sealed class CopilotCommandApplier(EditorState editorState)
 {
-    private const double ArcOffsetRatio = 0.2;
-    private const double MinimumArcOffset = 30;
-    private const double DirectionEpsilon = 0.001;
-    private const string DefaultArrowColor = "#333333";
-    private const string DefaultArrowStrokeWidth = "2";
-    private const int ArrowheadWidth = 10;
-    private const int ArrowheadHeight = 7;
-
     public Task<bool> ApplyCommandsAsync(IReadOnlyList<SvgCommand> commands, string description,
         EditorContext? expectedContext = null, CancellationToken cancellationToken = default)
     {
@@ -59,250 +51,45 @@ public sealed class CopilotCommandApplier(EditorState editorState)
     private static string[] RequireSelection(string[] selection) =>
         selection.Length > 0 ? selection : throw new InvalidOperationException("No selected elements.");
 
+    // Compatibility helpers delegate to the shared routing engine.
     public static (SvgUnknown Defs, SvgPath Arrow) BuildArrowElements(
-        BoundingBox sourceBBox,
-        BoundingBox targetBBox,
-        string markerId,
-        string arrowId,
-        string? stroke = null,
-        string? strokeWidth = null,
-        string? strokeDashArray = null,
-        string? sourceAnchor = null,
-        string? targetAnchor = null)
-    {
-        var inv = CultureInfo.InvariantCulture;
-        var arrowStroke = stroke ?? DefaultArrowColor;
-        var arrowStrokeWidth = strokeWidth ?? DefaultArrowStrokeWidth;
+        BoundingBox sourceBBox, BoundingBox targetBBox, string markerId, string arrowId,
+        string? stroke = null, string? strokeWidth = null, string? strokeDashArray = null,
+        string? sourceAnchor = null, string? targetAnchor = null) =>
+        ConnectorEdits.BuildArrowElements(
+            ConnectorRouter.Route(sourceBBox, targetBBox,
+                ConnectorMetadata.ParseAnchor(NormalizeAnchor(sourceAnchor)),
+                ConnectorMetadata.ParseAnchor(NormalizeAnchor(targetAnchor))),
+            markerId, arrowId, stroke, strokeWidth, strokeDashArray);
 
-        // Compute center points of source and target elements
-        var scx = sourceBBox.X + (sourceBBox.Width / 2);
-        var scy = sourceBBox.Y + (sourceBBox.Height / 2);
-        var tcx = targetBBox.X + (targetBBox.Width / 2);
-        var tcy = targetBBox.Y + (targetBBox.Height / 2);
-
-        // Resolve anchor modes (default to "border")
-        var srcAnchorNorm = NormalizeAnchor(sourceAnchor);
-        var tgtAnchorNorm = NormalizeAnchor(targetAnchor);
-
-        // Compute start/end points based on anchor modes
-        double sx, sy, tx, ty;
-        (sx, sy) = ResolveAnchorPoint(sourceBBox, scx, scy, tcx, tcy, srcAnchorNorm);
-        (tx, ty) = ResolveAnchorPoint(targetBBox, tcx, tcy, scx, scy, tgtAnchorNorm);
-
-        // Compute perpendicular offset for the arc control point
-        var dx = tx - sx;
-        var dy = ty - sy;
-        var dist = Math.Sqrt((dx * dx) + (dy * dy));
-
-        // Arc height is proportional to the distance between endpoints (clamped to a minimum)
-        var arcOffset = Math.Max(dist * ArcOffsetRatio, MinimumArcOffset);
-
-        // Perpendicular direction (rotate 90 degrees)
-        double px, py;
-        if (dist > 0)
-        {
-            px = -dy / dist;
-            py = dx / dist;
-        }
-        else
-        {
-            px = 0;
-            py = -1;
-        }
-
-        // Control point for the quadratic bezier curve
-        var cx = ((sx + tx) / 2) + (px * arcOffset);
-        var cy = ((sy + ty) / 2) + (py * arcOffset);
-
-        // Build arrowhead marker as a defs element
-        var refX = ArrowheadWidth;
-        var refY = (ArrowheadHeight / 2.0).ToString(inv);
-        XNamespace svg = "http://www.w3.org/2000/svg";
-        var markerXml = new XElement(svg + "marker",
-            new XAttribute("id", markerId),
-            new XAttribute("markerWidth", ArrowheadWidth),
-            new XAttribute("markerHeight", ArrowheadHeight),
-            new XAttribute("refX", refX),
-            new XAttribute("refY", refY),
-            new XAttribute("orient", "auto"),
-            new XElement(svg + "polygon",
-                new XAttribute("points", $"0 0, {ArrowheadWidth} {refY}, 0 {ArrowheadHeight}"),
-                new XAttribute("fill", arrowStroke))).ToString(SaveOptions.DisableFormatting);
-        var defs = new SvgUnknown("defs")
-        {
-            Id = Guid.NewGuid().ToString(),
-            Attributes = [],
-            InnerXml = markerXml
-        };
-
-        // Build the arched arrow path using a quadratic bezier curve
-        var pathD = string.Create(inv, $"M {sx} {sy} Q {cx} {cy} {tx} {ty}");
-        var attrs = new Dictionary<string, string>
-        {
-            ["d"] = pathD,
-            ["fill"] = "none",
-            ["stroke"] = arrowStroke,
-            ["stroke-width"] = arrowStrokeWidth,
-            ["marker-end"] = $"url(#{markerId})",
-            ["data-element-id"] = arrowId
-        };
-        if (!string.IsNullOrWhiteSpace(strokeDashArray))
-        {
-            attrs["stroke-dasharray"] = strokeDashArray;
-        }
-
-        var arrow = new SvgPath
-        {
-            Id = arrowId,
-            Attributes = attrs
-        };
-
-        return (defs, arrow);
-    }
-
-    /// <summary>
-    /// Computes the point on the border of a bounding box where a ray from
-    /// the box center toward the target point exits the box.
-    /// </summary>
     public static (double X, double Y) ComputeBorderIntersection(
         BoundingBox bbox, double fromX, double fromY, double toX, double toY)
     {
-        var dx = toX - fromX;
-        var dy = toY - fromY;
-
-        // If direction is zero, return center
-        if (Math.Abs(dx) < DirectionEpsilon && Math.Abs(dy) < DirectionEpsilon)
-            return (fromX, fromY);
-
-        var halfW = bbox.Width / 2;
-        var halfH = bbox.Height / 2;
-
-        // Compute t for intersection with each edge
-        // We want the smallest positive t that gives a point on the box edge
-        var t = double.MaxValue;
-
-        // Right edge (x = fromX + halfW) when dx > 0
-        if (dx > 0)
-        {
-            var tCandidate = halfW / dx;
-            var yAt = dy * tCandidate;
-            if (Math.Abs(yAt) <= halfH)
-                t = Math.Min(t, tCandidate);
-        }
-
-        // Left edge (x = fromX - halfW) when dx < 0
-        if (dx < 0)
-        {
-            var tCandidate = -halfW / dx;
-            var yAt = dy * tCandidate;
-            if (Math.Abs(yAt) <= halfH)
-                t = Math.Min(t, tCandidate);
-        }
-
-        // Bottom edge (y = fromY + halfH) when dy > 0
-        if (dy > 0)
-        {
-            var tCandidate = halfH / dy;
-            var xAt = dx * tCandidate;
-            if (Math.Abs(xAt) <= halfW)
-                t = Math.Min(t, tCandidate);
-        }
-
-        // Top edge (y = fromY - halfH) when dy < 0
-        if (dy < 0)
-        {
-            var tCandidate = -halfH / dy;
-            var xAt = dx * tCandidate;
-            if (Math.Abs(xAt) <= halfW)
-                t = Math.Min(t, tCandidate);
-        }
-
-        if (t >= double.MaxValue)
-            return (fromX, fromY);
-
-        return (fromX + (dx * t), fromY + (dy * t));
+        var point = ConnectorRouter.BorderIntersection(bbox, new SvgPoint(fromX, fromY), new SvgPoint(toX, toY));
+        return (point.X, point.Y);
     }
 
-    /// <summary>
-    /// Normalizes an anchor string to a canonical lowercase value.
-    /// Unrecognized values default to "border".
-    /// </summary>
-    public static string NormalizeAnchor(string? anchor)
+    public static string NormalizeAnchor(string? anchor) => anchor?.ToLowerInvariant() switch
     {
-        if (string.IsNullOrWhiteSpace(anchor))
-            return "border";
+        "center" or "left" or "right" or "top" or "bottom" => anchor.ToLowerInvariant(),
+        _ => "border"
+    };
 
-        var lower = anchor.ToLowerInvariant();
-        return lower switch
-        {
-            "center" or "left" or "right" or "top" or "bottom" => lower,
-            _ => "border"
-        };
-    }
-
-    /// <summary>
-    /// Resolves the connection point for an anchor on the given bounding box.
-    /// For directional anchors (left, right, top, bottom) returns the midpoint of the named edge.
-    /// For "border" computes the intersection of a center-to-center ray with the box edge.
-    /// For "center" returns the center of the box.
-    /// </summary>
-    public static (double X, double Y) ResolveAnchorPoint(
-        BoundingBox bbox, double centerX, double centerY, double otherCenterX, double otherCenterY, string anchor)
+    public static (double X, double Y) ResolveAnchorPoint(BoundingBox bbox,
+        double centerX, double centerY, double otherCenterX, double otherCenterY, string anchor)
     {
-        return anchor switch
-        {
-            "left" => (bbox.X, centerY),
-            "right" => (bbox.X + bbox.Width, centerY),
-            "top" => (centerX, bbox.Y),
-            "bottom" => (centerX, bbox.Y + bbox.Height),
-            "center" => (centerX, centerY),
-            _ => ComputeBorderIntersection(bbox, centerX, centerY, otherCenterX, otherCenterY) // "border"
-        };
+        var point = ConnectorRouter.ResolveAnchor(bbox, new SvgPoint(centerX, centerY),
+            new SvgPoint(otherCenterX, otherCenterY), ConnectorMetadata.ParseAnchor(NormalizeAnchor(anchor)));
+        return (point.X, point.Y);
     }
 
-    private static SvgDocument ApplyAddArrowBetweenSelection(SvgDocument doc, string sourceElementId, string targetElementId, string? stroke = null, double? strokeWidth = null, string? strokeDashArray = null, string? sourceAnchor = null, string? targetAnchor = null)
-    {
-        if (sourceElementId == targetElementId)
-            throw new InvalidOperationException("Connector endpoints must be different elements.");
-        if (strokeWidth.HasValue && (!double.IsFinite(strokeWidth.Value) || strokeWidth.Value < 0))
-            throw new ArgumentException("Stroke width must be finite and non-negative.");
-
-        var source = DocumentEdits.RequireElement(doc, sourceElementId);
-        var target = DocumentEdits.RequireElement(doc, targetElementId);
-        var sourceBBox = SvgGeometry.Bounds(doc, source.Id) ?? throw new InvalidOperationException("Source has no editable bounds.");
-        var targetBBox = SvgGeometry.Bounds(doc, target.Id) ?? throw new InvalidOperationException("Target has no editable bounds.");
-
-        var markerId = $"arrowhead-{Guid.NewGuid():N}";
-        var arrowId = Guid.NewGuid().ToString();
-
-        var strokeWidthStr = strokeWidth?.ToString(CultureInfo.InvariantCulture);
-        var (defs, arrow) = BuildArrowElements(sourceBBox, targetBBox, markerId, arrowId, stroke, strokeWidthStr, strokeDashArray, sourceAnchor, targetAnchor);
-
-        // Add defs and arrow path to the detached document
-        var newElements = new List<SvgElement>(doc.Elements.Count + 2);
-
-        // Insert defs before other elements (at the start, or after existing defs)
-        var defsInserted = false;
-        foreach (var el in doc.Elements)
-        {
-            if (!defsInserted && el is not SvgUnknown { Tag: "defs" })
-            {
-                newElements.Add(defs);
-                defsInserted = true;
-            }
-
-            newElements.Add(el);
-        }
-
-        if (!defsInserted)
-        {
-            newElements.Add(defs);
-        }
-
-        newElements.Add(arrow);
-
-        return doc.WithElements(newElements);
-    }
+    private static SvgDocument ApplyAddArrowBetweenSelection(SvgDocument doc, string sourceElementId,
+        string targetElementId, string? stroke = null, double? strokeWidth = null,
+        string? strokeDashArray = null, string? sourceAnchor = null, string? targetAnchor = null) =>
+        ConnectorEdits.Create(doc, Guid.NewGuid().ToString(),
+            new ConnectorDefinition(sourceElementId, targetElementId,
+                ConnectorMetadata.ParseAnchor(sourceAnchor), ConnectorMetadata.ParseAnchor(targetAnchor)),
+            stroke, strokeWidth, strokeDashArray);
 
     private static SvgDocument ApplyPlaceTextOnLine(SvgDocument doc, string lineElementId, string textElementId)
     {
@@ -311,6 +98,13 @@ public sealed class CopilotCommandApplier(EditorState editorState)
 
         if (textElement is not SvgText text)
             throw new InvalidOperationException("The label target must be editable text.");
+
+        if (ConnectorMetadata.ReadConnector(lineElement) is not null)
+            return ConnectorEdits.BindLabel(doc, textElementId, new ConnectorLabelBinding(lineElementId));
+
+        // Rebinding to an ordinary path explicitly leaves managed connector layout.
+        if (ConnectorMetadata.ReadLabel(text) is not null)
+            ConnectorMetadata.DetachLabel(text);
 
         // Derive path data from the source element.
         // SvgLine → use ToPathData(); SvgPath (e.g. arrow) → use its d attribute directly.
@@ -366,6 +160,8 @@ public sealed class CopilotCommandApplier(EditorState editorState)
         foreach (var id in SvgGeometry.TopLevelSelection(doc, selectedIds))
         {
             var element = DocumentEdits.RequireElement(doc, id);
+            if (ConnectorMetadata.IsDerived(element))
+                continue;
             var bbox = SvgGeometry.Bounds(doc, element.Id) ?? throw new InvalidOperationException("Element has no editable bounds.");
 
             var (dx, dy) = alignment.ToLowerInvariant() switch
