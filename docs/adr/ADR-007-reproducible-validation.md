@@ -55,3 +55,14 @@ measures the baseline without pretending the target is already reached. Once the
 editing core is extracted, establish mandatory per-module core thresholds.
 CI validates Windows and Linux and archives the actual generated lock files with
 validation evidence. Review cross-platform lock resolution before enforcing locked restore.
+
+## Consistent validation console
+
+Port the numbered Braille spinner and stopwatch-based phase display from MyFinancials
+(scripts/Invoke-Validation.ps1 at d7354b2fd02ed988e6b66297b8a93a6a4281ffa6).
+The thread job only renders progress; commands remain in the original runspace.
+Disable animation for CI, redirected output, unavailable thread jobs and explicit
+-NoProgress. Preserve all SvgEditor phases, test artifacts, lockfile collection,
+coverage gate, exit-code handling and summary.json. Include a copyable final
+summary (prompt-summary.txt) and a bounded failure-log excerpt. No additional
+pull or WSL phase is introduced by this display change.

@@ -1,26 +1,228 @@
+<#
+.SYNOPSIS
+Runs SvgEditor validation with the animated console progress used by MyFinancials.
+Command output is retained in per-phase logs; CI and redirected output use plain text.
+.EXAMPLE
+pwsh ./scripts/Invoke-Validation.ps1
+.EXAMPLE
+pwsh ./scripts/Invoke-Validation.ps1 -NoProgress
+#>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [switch]$LockedRestore,
     [switch]$VerifyFormat,
-    [switch]$EnforceCoverage
+    [switch]$EnforceCoverage,
+    [switch]$NoProgress
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-$session = Join-Path $root ('artifacts/validation/' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff'))
+$PSNativeCommandUseErrorActionPreference = $false
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$sessionName = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff')
+$session = Join-Path $root "artifacts/validation/$sessionName"
 New-Item -ItemType Directory -Path $session -Force | Out-Null
-$results = [System.Collections.Generic.List[object]]::new()
-function Invoke-Phase([string]$Name, [string[]]$Arguments) {
-    $timer = [System.Diagnostics.Stopwatch]::StartNew()
-    Write-Host "=== $Name ==="
-    & dotnet @Arguments 2>&1 | Tee-Object -FilePath (Join-Path $session "$Name.log") | Out-Host
-    $code = $LASTEXITCODE
-    $results.Add(@{ name = $Name; exitCode = $code; elapsedSeconds = $timer.Elapsed.TotalSeconds })
-    if ($code -ne 0) { throw "$Name failed with exit code $code" }
+$startedUtc = [DateTime]::UtcNow
+$stepNames = @('sdk', 'sdk-info', 'restore', 'audit')
+if ($VerifyFormat) { $stepNames += 'format' }
+$stepNames += @('build', 'lockfiles', 'test-web', 'coverage-web', 'test-api', 'coverage-api', 'coverage')
+$steps = @($stepNames | ForEach-Object {
+    [pscustomobject]@{
+        name = $_
+        status = 'NOT RUN'
+        detail = ''
+        elapsedSeconds = $null
+        exitCode = $null
+        warnings = $null
+    }
+})
+$coverageResults = [Collections.Generic.List[object]]::new()
+
+# Ported from MyFinancials/scripts/Invoke-Validation.ps1
+# Source revision d7354b2fd02ed988e6b66297b8a93a6a4281ffa6.
+# The step label is widened for SvgEditor's module-specific phases.
+# Animate only a real console. Plain output remains suitable for CI and transcripts.
+$showLiveProgress = $false
+if (-not $NoProgress -and $env:CI -ne 'true' -and $Host.Name -eq 'ConsoleHost' -and -not [Console]::IsOutputRedirected) {
+    try {
+        $showLiveProgress = [Console]::WindowWidth -ge 50 -and
+            $null -ne (Get-Command Start-ThreadJob -ErrorAction SilentlyContinue)
+    }
+    catch {
+        # Some hosts expose ConsoleHost but do not have a usable console window.
+    }
 }
+$stepCount = $steps.Count
+
+function Get-StepLabel {
+    param([string] $Name)
+
+    $step = $steps | Where-Object Name -eq $Name
+    $index = [array]::IndexOf($steps, $step) + 1
+    return '[{0}/{1}] {2,-12}' -f $index, $stepCount, $Name
+}
+
+function Start-StepProgress {
+    param([string] $Label, [Diagnostics.Stopwatch] $Watch)
+
+    if (-not $showLiveProgress) { return $null }
+
+    # The worker renders the spinner only. Native commands still execute in
+    # the original runspace with their existing arguments and log redirection.
+    $stop = [Threading.ManualResetEventSlim]::new($false)
+    try {
+        $job = Start-ThreadJob -ArgumentList $Label, $Watch, $stop -ScriptBlock {
+            param($Label, $Watch, $Stop)
+
+            # Explicit code points also work when Windows PowerShell reads a BOM-less script.
+            $frames = @([char]0x280B, [char]0x2819, [char]0x2839, [char]0x2838, [char]0x283C,
+                [char]0x2834, [char]0x2826, [char]0x2827, [char]0x2807, [char]0x280F)
+            $frame = 0
+            while (-not $Stop.IsSet) {
+                $line = '{0} {1} RUNNING  {2}' -f $Label, $frames[$frame],
+                    $Watch.Elapsed.ToString('hh\:mm\:ss')
+                [Console]::Write("`r{0,-48}" -f $line)
+                $frame = ($frame + 1) % $frames.Count
+                if ($Stop.Wait(150)) { break }
+            }
+        }
+    }
+    catch {
+        $stop.Dispose()
+        return $null
+    }
+
+    return [pscustomobject]@{ Job = $job; Stop = $stop }
+}
+
+function Stop-StepProgress {
+    param($Progress)
+
+    if ($null -eq $Progress) { return }
+
+    $Progress.Stop.Set()
+    try {
+        $Progress.Job | Wait-Job -Timeout 2 -ErrorAction SilentlyContinue | Out-Null
+    }
+    finally {
+        $Progress.Job | Remove-Job -Force -ErrorAction SilentlyContinue
+        $Progress.Stop.Dispose()
+    }
+}
+
+function Write-StepResult {
+    param(
+        [string] $Name,
+        [ValidateSet('PASSED', 'FAILED')]
+        [string] $Status,
+        [string] $Duration,
+        [switch] $ReplaceLine
+    )
+
+    $symbol = if ($Status -eq 'PASSED') { '+' } else { '!' }
+    $line = '{0} {1} {2,-7}  {3}' -f (Get-StepLabel $Name), $symbol, $Status, $Duration
+    if ($ReplaceLine) {
+        $color = if ($Status -eq 'PASSED') { 'Green' } else { 'Red' }
+        Write-Host ("`r{0,-48}" -f $line) -ForegroundColor $color
+    }
+    else {
+        Write-Host $line.TrimEnd()
+    }
+}
+
+function Invoke-Phase {
+    param(
+        [string]$Name,
+        [string[]]$Arguments,
+        [scriptblock]$Work
+    )
+
+    $step = $steps | Where-Object Name -eq $Name
+    $log = Join-Path $session "$Name.log"
+    $step.Status = 'RUNNING'
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $progress = Start-StepProgress (Get-StepLabel $Name) $watch
+    if ($null -eq $progress) { Write-Host "$(Get-StepLabel $Name)   RUNNING" }
+    $exitCode = $null
+    $errorMessage = $null
+    try {
+        if ($null -ne $Work) {
+            & $Work *> $log
+            $exitCode = 0
+        }
+        else {
+            $global:LASTEXITCODE = $null
+            & dotnet @Arguments *> $log
+            $exitCode = $LASTEXITCODE
+            if ($null -eq $exitCode) {
+                throw 'The command did not return an exit code.'
+            }
+        }
+    }
+    catch {
+        $errorMessage = $_.Exception.Message
+        if ($null -ne $Work) { $exitCode = 1 }
+        Add-Content -LiteralPath $log -Value ($_.ToString())
+    }
+    finally {
+        $watch.Stop()
+        Stop-StepProgress $progress
+    }
+
+    $duration = $watch.Elapsed.ToString('hh\:mm\:ss')
+    $lines = @()
+    if (Test-Path -LiteralPath $log) {
+        $lines = @(Get-Content -LiteralPath $log)
+    }
+    $warnings = @($lines | Where-Object { $_ -match '(?i)\bwarning\s+([A-Z]+\d+|:)' } | Select-Object -Unique)
+    $step.ElapsedSeconds = [Math]::Round($watch.Elapsed.TotalSeconds, 3)
+    $step.ExitCode = $exitCode
+    $step.Warnings = $warnings.Count
+    $step.Detail = "duration $duration"
+    if ($warnings.Count -gt 0) { $step.Detail += ", $($warnings.Count) distinct warning(s), see $log" }
+
+    if ($Name -like 'test-*') {
+        $counts = @($lines | Where-Object { $_ -match '(?i)(Passed!|Failed!)\s+-\s+Failed:' } |
+            ForEach-Object { $_.Trim() })
+        if ($counts.Count -gt 0) { $step.Detail += "; $($counts -join '; ')" }
+    }
+    elseif ($Name -eq 'sdk' -and $lines.Count -gt 0) {
+        $step.Detail += "; SDK $($lines[0].Trim())"
+    }
+
+    if ($errorMessage -or $exitCode -ne 0) {
+        $step.Status = 'FAILED'
+        if ($errorMessage) { $step.Detail += "; $errorMessage" }
+        elseif ($null -ne $exitCode) { $step.Detail += "; exit code $exitCode" }
+        Write-StepResult $Name FAILED $duration -ReplaceLine:($null -ne $progress)
+        $lines | Select-Object -Last 30 | ForEach-Object { Write-Host $_ }
+        throw "Validation stopped at $Name."
+    }
+
+    $step.Status = 'PASSED'
+    Write-StepResult $Name PASSED $duration -ReplaceLine:($null -ne $progress)
+}
+
+Write-Host "Logs: $session"
+$failed = $false
+$validationError = $null
+$previousConsoleOutputEncoding = $null
+$revision = $null
 Push-Location $root
 try {
+    if ($showLiveProgress) {
+        try {
+            if ([Console]::OutputEncoding.CodePage -ne 65001) {
+                $previousConsoleOutputEncoding = [Console]::OutputEncoding
+                [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+            }
+        }
+        catch {
+            $showLiveProgress = $false
+        }
+    }
+    $revision = & git rev-parse HEAD 2>$null
+    if ($LASTEXITCODE -ne 0) { $revision = $null }
     Invoke-Phase 'sdk' @('--version')
     Invoke-Phase 'sdk-info' @('--info')
     $restore = @('restore', 'SvgEditor.slnx')
@@ -31,67 +233,120 @@ try {
         Invoke-Phase 'format' @('format', 'SvgEditor.slnx', '--verify-no-changes', '--no-restore')
     }
     Invoke-Phase 'build' @('build', 'SvgEditor.slnx', '-c', $Configuration, '--no-restore', '-warnaserror')
-    $lockRoot = Join-Path $session 'lockfiles'
-    $lockFiles = Get-ChildItem -Path (Join-Path $root 'src'), (Join-Path $root 'tst') -Recurse -File -Filter 'packages.lock.json'
-    foreach ($lockFile in $lockFiles) {
-        $relative = [IO.Path]::GetRelativePath($root, $lockFile.FullName)
-        $destination = Join-Path $lockRoot $relative
-        New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
-        Copy-Item -LiteralPath $lockFile.FullName -Destination $destination
+    Invoke-Phase -Name 'lockfiles' -Work {
+        $lockRoot = Join-Path $session 'lockfiles'
+        $lockFiles = Get-ChildItem -Path (Join-Path $root 'src'), (Join-Path $root 'tst') -Recurse -File -Filter 'packages.lock.json'
+        foreach ($lockFile in $lockFiles) {
+            $relative = [IO.Path]::GetRelativePath($root, $lockFile.FullName)
+            $destination = Join-Path $lockRoot $relative
+            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+            Copy-Item -LiteralPath $lockFile.FullName -Destination $destination
+        }
     }
 
     $targets = @(
         @{ Name = 'web'; Project = 'tst/SvgEditor.Web.Tests/SvgEditor.Web.Tests.csproj'; Module = 'SvgEditor.Web' },
         @{ Name = 'api'; Project = 'tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj'; Module = 'SvgEditor.Api' }
     )
-    $coverageResults = foreach ($target in $targets) {
+    foreach ($target in $targets) {
         $testDirectory = Join-Path $session ('tests/' + $target.Name)
         Invoke-Phase ('test-' + $target.Name) @('test', $target.Project, '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $testDirectory, '--settings', (Join-Path $root 'coverlet.runsettings'), '--collect', 'XPlat Code Coverage')
-        $reports = @(Get-ChildItem -Path $testDirectory -Recurse -File -Filter 'coverage.cobertura.xml')
-        if ($reports.Count -eq 0) { throw "Coverage report missing for $($target.Name)" }
-
-        # VSTest can retain a copy of the same collector attachment in the TRX
-        # results directory. Identical reports are evidence of one run, not two.
-        $hashes = @($reports | Get-FileHash -Algorithm SHA256 | Group-Object -Property Hash)
-        if ($hashes.Count -eq 1) {
-            $report = $reports[0]
-        }
-        else {
-            # If copies differ, use only the attachment actually reported by
-            # this test invocation; never average or silently pick the largest.
-            $testLog = Join-Path $session ('test-' + $target.Name + '.log')
-            $reportedPaths = @(Get-Content -LiteralPath $testLog | ForEach-Object { $_.Trim() })
-            $reported = @($reports | Where-Object { $_.FullName -in $reportedPaths })
-            if ($reported.Count -ne 1) {
-                throw "Conflicting coverage reports for $($target.Name); cannot identify the collector attachment"
+        Invoke-Phase -Name ('coverage-' + $target.Name) -Work {
+            $reports = @(Get-ChildItem -Path $testDirectory -Recurse -File -Filter 'coverage.cobertura.xml')
+            if ($reports.Count -eq 0) { throw "Coverage report missing for $($target.Name)" }
+    
+            # VSTest can retain a copy of the same collector attachment in the TRX
+            # results directory. Identical reports are evidence of one run, not two.
+            $hashes = @($reports | ForEach-Object { Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256 } | Group-Object -Property Hash)
+            if ($hashes.Count -eq 1) {
+                $report = $reports[0]
             }
-            $report = $reported[0]
-        }
-        Write-Host "Coverage attachment: $($report.FullName)"
-        [xml]$coverage = Get-Content -LiteralPath $report.FullName -Raw
-        $package = @($coverage.coverage.packages.package | Where-Object { $_.name -eq $target.Module })
-        if ($package.Count -ne 1) { throw "Coverage module $($target.Module) missing or ambiguous" }
-        $lines = @($package[0].classes.class | ForEach-Object { $_.lines.line } | Where-Object { $_ -is [System.Xml.XmlElement] })
-        if ($lines.Count -eq 0) { throw "No measured lines for $($target.Module)" }
-        $lineRate = [double]::Parse($package[0].GetAttribute('line-rate'), [Globalization.CultureInfo]::InvariantCulture)
-        $branchRate = [double]::Parse($package[0].GetAttribute('branch-rate'), [Globalization.CultureInfo]::InvariantCulture)
-        $linePercent = [Math]::Round($lineRate * 100, 2)
-        $branchPercent = [Math]::Round($branchRate * 100, 2)
-        Write-Host "$($target.Module): line $linePercent%; branch $branchPercent%"
-        [pscustomobject]@{
-            module = $target.Module
-            linePercent = $linePercent
-            branchPercent = $branchPercent
-            meetsTarget = ($lineRate -ge 0.95 -and $branchRate -ge 0.90)
+            else {
+                # If copies differ, use only the attachment actually reported by
+                # this test invocation; never average or silently pick the largest.
+                $testLog = Join-Path $session ('test-' + $target.Name + '.log')
+                $reportedPaths = @(Get-Content -LiteralPath $testLog | ForEach-Object { $_.Trim() })
+                $reported = @($reports | Where-Object { $_.FullName -in $reportedPaths })
+                if ($reported.Count -ne 1) {
+                    throw "Conflicting coverage reports for $($target.Name); cannot identify the collector attachment"
+                }
+                $report = $reported[0]
+            }
+            Write-Host "Coverage attachment: $($report.FullName)"
+            [xml]$coverage = Get-Content -LiteralPath $report.FullName -Raw
+            $package = @($coverage.coverage.packages.package | Where-Object { $_.name -eq $target.Module })
+            if ($package.Count -ne 1) { throw "Coverage module $($target.Module) missing or ambiguous" }
+            $lines = @($package[0].classes.class | ForEach-Object { $_.lines.line } | Where-Object { $_ -is [System.Xml.XmlElement] })
+            if ($lines.Count -eq 0) { throw "No measured lines for $($target.Module)" }
+            $lineRate = [double]::Parse($package[0].GetAttribute('line-rate'), [Globalization.CultureInfo]::InvariantCulture)
+            $branchRate = [double]::Parse($package[0].GetAttribute('branch-rate'), [Globalization.CultureInfo]::InvariantCulture)
+            $linePercent = [Math]::Round($lineRate * 100, 2)
+            $branchPercent = [Math]::Round($branchRate * 100, 2)
+            Write-Host "$($target.Module): line $linePercent%; branch $branchPercent%"
+            $coverageResults.Add([pscustomobject]@{
+                module = $target.Module
+                linePercent = $linePercent
+                branchPercent = $branchPercent
+                meetsTarget = ($lineRate -ge 0.95 -and $branchRate -ge 0.90)
+            })
         }
     }
-    ConvertTo-Json -InputObject @($coverageResults) -Depth 4 | Set-Content (Join-Path $session 'coverage-summary.json')
-    if ($EnforceCoverage -and @($coverageResults | Where-Object { -not $_.meetsTarget }).Count -gt 0) {
-        throw 'Coverage gate failed (95% line / 90% branch).'
+    Invoke-Phase -Name 'coverage' -Work {
+        ConvertTo-Json -InputObject @($coverageResults.ToArray()) -Depth 4 |
+            Set-Content -LiteralPath (Join-Path $session 'coverage-summary.json') -Encoding utf8
+        if ($EnforceCoverage -and @($coverageResults | Where-Object { -not $_.meetsTarget }).Count -gt 0) {
+            throw 'Coverage gate failed (95% line / 90% branch).'
+        }
     }
-    Write-Host "Validation PASSED: $session"
+}
+catch {
+    $failed = $true
+    $validationError = $_.Exception.Message
+    $runningStep = $steps | Where-Object Status -eq 'RUNNING'
+    if ($runningStep) {
+        $runningStep.Status = 'FAILED'
+        $runningStep.Detail = $validationError
+        Write-StepResult $runningStep.Name FAILED -ReplaceLine:$showLiveProgress
+    }
+    elseif (-not ($steps | Where-Object Status -eq 'FAILED')) {
+        Write-Host "Validation error: $validationError"
+    }
 }
 finally {
-    ConvertTo-Json -InputObject @($results.ToArray()) -Depth 4 | Set-Content (Join-Path $session 'summary.json')
-    Pop-Location
+    try {
+        if ($null -ne $previousConsoleOutputEncoding) {
+            [Console]::OutputEncoding = $previousConsoleOutputEncoding
+        }
+    }
+    catch {
+        Write-Warning "Unable to restore console encoding: $($_.Exception.Message)"
+    }
+    finally {
+        Pop-Location
+    }
 }
+
+$status = if ($failed) { 'FAILED' } else { 'PASSED' }
+$elapsed = [Math]::Round(([DateTime]::UtcNow - $startedUtc).TotalSeconds, 2)
+ConvertTo-Json -InputObject @($steps) -Depth 4 |
+    Set-Content -LiteralPath (Join-Path $session 'summary.json') -Encoding utf8
+$summary = [Collections.Generic.List[string]]::new()
+$summary.Add("SvgEditor validation summary: $status")
+$summary.Add("Session: $sessionName | $Configuration | elapsed: $elapsed s")
+$summary.Add("Revision: $revision")
+$summary.Add("Environment: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) | PowerShell $($PSVersionTable.PSVersion)")
+foreach ($step in $steps) {
+    $summary.Add("  $($step.Name): $($step.Status) | $($step.Detail)")
+}
+foreach ($result in $coverageResults) {
+    $summary.Add("  $($result.module): line $($result.linePercent)%; branch $($result.branchPercent)%; meets 95/90 target: $($result.meetsTarget)")
+}
+if ($validationError) { $summary.Add("Validation error: $validationError") }
+$summary.Add("Artifacts: $session")
+$summary.ToArray() | Set-Content -LiteralPath (Join-Path $session 'prompt-summary.txt') -Encoding utf8
+Write-Host ""
+Write-Host "=== COPY START: RUN SUMMARY ==="
+$summary | ForEach-Object { Write-Host $_ }
+Write-Host "=== COPY END: RUN SUMMARY ==="
+if ($failed) { exit 1 }
+Write-Host "Validation PASSED: $session"

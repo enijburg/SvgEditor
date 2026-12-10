@@ -72,3 +72,17 @@ Coverage follow-up f77e124d: both Windows and Linux built without warnings and
 passed Web tests, but validation stopped because VSTest retained two copies of
 the Cobertura attachment. The report resolver now deduplicates identical copies
 by SHA-256 and requires an unambiguous reported attachment if copies differ.
+
+## Windows coverage baseline: 5bff3f8e
+
+User-provided validation log, session 20261210-185249668, Release, SDK 11.0.101:
+restore and audit PASS, build PASS (0 warnings/errors, 5.77 s), tests PASS
+(197 Web + 55 API, 252 total). Both coverage attachments were resolved successfully.
+
+| Module | Line | Branch | Meets 95/90 target |
+|---|---:|---:|---|
+| SvgEditor.Web | 55.93% | 52.04% | No |
+| SvgEditor.Api | 82.34% | 64.63% | No |
+
+These are measured module-wide baselines, not accepted final core thresholds.
+The console progress change preserves measurement and the opt-in coverage gate.

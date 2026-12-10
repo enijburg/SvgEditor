@@ -31,3 +31,8 @@ The validation script collects per-module line/branch coverage and generated NuG
 lock files under `artifacts/validation/<session>`. Use `-EnforceCoverage` to
 require 95% line and 90% branch coverage per measured module. During the initial
 baseline phase the default run records coverage without enforcing those thresholds.
+
+Interactive validation uses the same numbered, animated Braille progress display
+as MyFinancials, with elapsed times and a copyable final summary. Native command
+output is written to the phase logs; failures print the last 30 log lines.
+Use `-NoProgress` for plain, non-animated output. CI automatically uses plain output.
