@@ -184,9 +184,13 @@ public sealed class DocumentPersistenceTests
     [DataRow("defs")]
     public void IncompleteLegacySnapshot_IsRejectedInsteadOfInventingMissingContent(string tag)
     {
-        var json = $$"""
-            {"Elements":[{"Id":"legacy","Tag":"{{tag}}","Attributes":{}}]}
-            """;
+        var json = JsonSerializer.Serialize(new
+        {
+            Elements = new[]
+            {
+                new { Id = "legacy", Tag = tag, Attributes = new Dictionary<string, string>() }
+            }
+        });
         Assert.ThrowsExactly<JsonException>(() => StorageJson.Deserialize<SvgDocument>(json));
     }
 
