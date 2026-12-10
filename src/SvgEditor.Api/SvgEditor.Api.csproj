@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  
   <ItemGroup>
     <InternalsVisibleTo Include="SvgEditor.Api.Tests" />
   </ItemGroup>
@@ -12,6 +11,10 @@
   <ItemGroup>
     <PackageReference Include="GitHub.Copilot.SDK" />
     <PackageReference Include="Microsoft.Extensions.AI" />
+    <!-- Temporary explicit references to resolve vulnerable Copilot transitives. -->
+    <PackageReference Include="StreamJsonRpc" />
+    <PackageReference Include="MessagePack" />
+    <PackageReference Include="Nerdbank.MessagePack" />
   </ItemGroup>
 
 </Project>

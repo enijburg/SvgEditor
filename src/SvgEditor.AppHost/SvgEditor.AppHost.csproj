@@ -1,10 +1,15 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.2.0">
+<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
 
     <UserSecretsId>b0acad76-288c-47e4-860d-d0dad91a03ca</UserSecretsId>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Explicit security floor above the minimum required by StreamJsonRpc. -->
+    <PackageReference Include="MessagePack" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\SvgEditor.Api\SvgEditor.Api.csproj" />

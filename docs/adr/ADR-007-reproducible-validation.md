@@ -22,3 +22,15 @@ can succeed even when no compatible SDK is installed.
 
 ## Consequences
 No claim of a passing build or test run is made by this configuration change alone.
+
+## Security remediation (2026-12-10)
+
+The first successful SDK resolution exposed vulnerable direct and transitive dependencies.
+Dependency audit remains enabled for all packages and severities with warnings as errors.
+Use patched Aspire 13.6.5, ASP.NET Core/.NET extension packages 10.0.16, and aligned
+OpenTelemetry packages 1.17.0. Pin MessagePack 2.5.307, StreamJsonRpc 2.25.29 and
+Nerdbank.MessagePack 1.2.4 in the consuming projects where needed. These are targeted
+security changes, not the separate net11.0/Aspire 17 migration. Remove explicit transitive
+references only when a dependency graph audit proves the upstream floors are sufficient.
+
+Relevant advisories and acceptance criteria are recorded in [dependency remediation](../dependency-remediation.md).
