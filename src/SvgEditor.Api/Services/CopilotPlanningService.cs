@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
@@ -141,6 +142,12 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
 
     private static List<AIFunction> CreateTools(EditorContext context, List<SvgCommand> commands)
     {
+        // These nine callbacks only read the supplied snapshot or collect
+        // typed proposals in memory. They cannot execute document edits or
+        // access the host. All other runtime permissions remain denied.
+        var proposalToolProperties = new ReadOnlyDictionary<string, object?>(
+            new Dictionary<string, object?> { ["skip_permission"] = true });
+
         return
         [
             AIFunctionFactory.Create(
@@ -153,6 +160,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "set_fill",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Set the fill color of an SVG element",
                 }),
 
@@ -167,6 +175,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "set_stroke",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Set the stroke color and width of an SVG element",
                 }),
 
@@ -181,6 +190,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "move_element",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Move a specific SVG element by dx/dy offset",
                 }),
 
@@ -194,6 +204,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "move_selection",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Move all currently selected SVG elements by dx/dy offset",
                 }),
 
@@ -206,6 +217,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "align_selection",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Align the currently selected SVG elements",
                 }),
 
@@ -233,6 +245,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "add_arrow_between_selection",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Create an arched arrow from source to target element. Supports stroke color/width/dash and anchor modes: 'border' (auto-detect edge, default), 'left'/'right'/'top'/'bottom' (midpoint of that edge), or 'center'. Use the first selected element as source and the last as target.",
                 }),
 
@@ -250,6 +263,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "place_text_on_line",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Position a text element to follow the geometry of a line or arrow path. Use the line/arrow element as lineElementId and the text element as textElementId. Typically the first selected element is the line and the second is the text.",
                 }),
 
@@ -267,6 +281,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "get_selection",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Get the currently selected elements and their properties",
                 }),
 
@@ -286,6 +301,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
                 new AIFunctionFactoryOptions
                 {
                     Name = "get_document_summary",
+                    AdditionalProperties = proposalToolProperties,
                     Description = "Get a summary of the canvas and selected elements only",
                 }),
         ];

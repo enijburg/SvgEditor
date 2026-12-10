@@ -24,10 +24,14 @@ session creation and message processing. Unknown/invalid context and
 commands fail closed. Only safe structured selected-element summaries are
 sent; text content, arbitrary XML, and external paint references are omitted.
 
-The server-side SDK exposes only registered proposal/read-summary tools.
-Deny all permissions except the explicit custom-tool allowlist, including
-shell, file access, URL, MCP, memory and hook permissions. Run from a temporary
-working directory. Do not trust model-generated descriptions or raw errors.
+The server-side SDK exposes exactly nine registered in-memory proposal/read-summary
+tools. The SDK 0.2.0 base PermissionRequest has no ToolName property; do not
+infer a tool identity from its request kind or reflect over untrusted fields.
+Explicitly exempt only these application-owned functions at registration
+(skip_permission), verify the exact tool allowlist and exemption flags before
+creating a session, and deny every permission callback. Shell, file access,
+URL, MCP, memory, hook and unknown permission requests are never approved.
+Run from a temporary working directory. Do not trust model-generated descriptions or raw errors.
 Generate plan summaries from validated commands. Application telemetry
 contains counts and outcomes, not prompt or credential contents.
 

@@ -50,6 +50,17 @@ and authenticated under the API process's local operating-system account.
 For Aspire-assigned HTTPS ports, configure the exact Web origin in user-secrets
 and use the HTTPS API service reference; do not broaden CORS to all origins.
 
+## SDK permission policy
+
+The pinned GitHub.Copilot.SDK 0.2.0 contract does not expose ToolName on
+PermissionRequest. The runtime adapter therefore rejects every permission
+callback, while only the nine explicitly registered, in-memory proposal and
+snapshot-reading functions use the per-tool skip_permission metadata. The
+session builder checks the exact allowlist and flags before starting a
+session. No generic custom-tool permission is granted. Live CLI behavior
+still requires verification; if the runtime requests permission for an
+exempt tool, it is denied rather than broadening access.
+
 ## Review and approval
 
 1. Select the intended SVG elements and request an edit.

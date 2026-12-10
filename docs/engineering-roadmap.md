@@ -91,3 +91,9 @@ local operator authentication, fail-closed production policy, bounded planning,
 restricted SDK permissions, shared proposal validation, single-use plan tickets,
 client simulation and regression tests. See ADR-014 and copilot-security.md.
 Live Copilot CLI and browser acceptance pending.
+
+Copilot revision 8eec88ce: Windows session 20261210-194144338 stopped at
+build (CS1061: PermissionRequest.ToolName absent in SDK 0.2.0); architecture,
+restore and audit passed. Corrected the runtime adapter to deny every
+permission callback and verify the explicitly exempt in-memory tool registrations.
+No SDK upgrade or suppression; new validation pending.

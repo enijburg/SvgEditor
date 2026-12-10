@@ -1,3 +1,4 @@
+using GitHub.Copilot.SDK;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
 using SvgEditor.Api.Contracts;
@@ -17,20 +18,69 @@ public sealed class CopilotSecurityPolicyTests
     };
 
     [TestMethod]
-    [DataRow("custom_tool", "set_fill", true)]
-    [DataRow("custom_tool", "unknown", false)]
-    [DataRow("shell", "set_fill", false)]
-    [DataRow("read", "set_fill", false)]
-    [DataRow("write", "set_fill", false)]
-    [DataRow("mcp", "set_fill", false)]
-    [DataRow("url", "set_fill", false)]
-    [DataRow("memory", "set_fill", false)]
-    [DataRow("hook", "set_fill", false)]
-    [DataRow("unknown", "set_fill", false)]
-    public void Permission_OnlyRegisteredCustomProposalToolsAreAllowed(string kind, string tool, bool expected)
+    public async Task SessionConfiguration_DeniesEveryPermissionRequest()
     {
-        Assert.AreEqual(expected, CopilotSessionRunner.IsAllowedPermission(kind, tool,
-            new HashSet<string>(StringComparer.Ordinal) { "set_fill" }));
+        var tools = CopilotPlanningService.CreateToolsForTesting(Context(), []);
+        var config = CopilotSessionRunner.CreateSessionConfig("Propose edits only.", tools);
+        Assert.IsNotNull(config.OnPermissionRequest);
+        var decision = await config.OnPermissionRequest(default!, default!);
+        Assert.AreEqual(PermissionRequestResultKind.DeniedByRules, decision.Kind);
+    }
+
+    [TestMethod]
+    public void SessionConfiguration_RegistersOnlyExplicitInMemoryTools()
+    {
+        var tools = CopilotPlanningService.CreateToolsForTesting(Context(), []);
+        var config = CopilotSessionRunner.CreateSessionConfig("Propose edits only.", tools);
+        string[] expected =
+        [
+            "set_fill", "set_stroke", "move_element", "move_selection", "align_selection",
+            "add_arrow_between_selection", "place_text_on_line", "get_selection", "get_document_summary"
+        ];
+        Assert.IsNotNull(config.AvailableTools);
+        Assert.HasCount(expected.Length, config.AvailableTools);
+        foreach (var name in expected)
+            Assert.Contains(name, config.AvailableTools);
+        Assert.HasCount(expected.Length, tools);
+        foreach (var tool in tools)
+        {
+            Assert.IsTrue(tool.AdditionalProperties.TryGetValue("skip_permission", out var skip));
+            Assert.AreEqual(true, skip);
+        }
+    }
+
+    [TestMethod]
+    public void SessionConfiguration_RejectsAdditionalTool()
+    {
+        var tools = CopilotPlanningService.CreateToolsForTesting(Context(), []);
+        tools.Add(AIFunctionFactory.Create(() => "unapproved", new AIFunctionFactoryOptions
+        {
+            Name = "unapproved_tool",
+            AdditionalProperties = new Dictionary<string, object?> { ["skip_permission"] = true }
+        }));
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            CopilotSessionRunner.CreateSessionConfig("Propose edits only.", tools));
+    }
+
+    [TestMethod]
+    public void SessionConfiguration_RejectsDuplicateToolRegistration()
+    {
+        var tools = CopilotPlanningService.CreateToolsForTesting(Context(), []);
+        tools[0] = tools[1];
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            CopilotSessionRunner.CreateSessionConfig("Propose edits only.", tools));
+    }
+
+    [TestMethod]
+    public void SessionConfiguration_RejectsToolWithoutExplicitExemption()
+    {
+        var tools = CopilotPlanningService.CreateToolsForTesting(Context(), []);
+        tools[0] = AIFunctionFactory.Create(() => "unapproved", new AIFunctionFactoryOptions
+        {
+            Name = "set_fill"
+        });
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            CopilotSessionRunner.CreateSessionConfig("Propose edits only.", tools));
     }
 
     [TestMethod]

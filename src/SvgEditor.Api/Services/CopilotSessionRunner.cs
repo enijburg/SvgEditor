@@ -5,6 +5,14 @@ namespace SvgEditor.Api.Services;
 
 internal sealed class CopilotSessionRunner : ICopilotSessionRunner
 {
+    // Defense in depth: only these application-owned, in-memory tools may be
+    // registered. Adding another tool requires an explicit security review.
+    private static readonly HashSet<string> ProposalToolNames = new(StringComparer.Ordinal)
+    {
+        "set_fill", "set_stroke", "move_element", "move_selection", "align_selection",
+        "add_arrow_between_selection", "place_text_on_line", "get_selection", "get_document_summary"
+    };
+
     private CopilotClient? _client;
     private string? _workingDirectory;
     private readonly SemaphoreSlim _clientLock = new(1, 1);
@@ -60,25 +68,8 @@ internal sealed class CopilotSessionRunner : ICopilotSessionRunner
         var assistantContent = "";
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var allowedTools = tools.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
-
-        await using var session = await client.CreateSessionAsync(new SessionConfig
-        {
-            Model = "gpt-4.1",
-            SystemMessage = new SystemMessageConfig
-            {
-                Mode = SystemMessageMode.Append,
-                Content = systemMessage,
-            },
-            Tools = tools,
-            AvailableTools = tools.Select(t => t.Name).ToList(),
-            OnPermissionRequest = (request, _) => Task.FromResult(new PermissionRequestResult
-            {
-                Kind = IsAllowedPermission(request.Kind, request.ToolName, allowedTools)
-                    ? PermissionRequestResultKind.Approved
-                    : PermissionRequestResultKind.DeniedByRules
-            }),
-        }, cancellationToken);
+        await using var session = await client.CreateSessionAsync(
+            CreateSessionConfig(systemMessage, tools), cancellationToken);
 
         using var errorCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         errorCts.CancelAfter(TimeSpan.FromSeconds(30));
@@ -113,8 +104,32 @@ internal sealed class CopilotSessionRunner : ICopilotSessionRunner
         return assistantContent;
     }
 
-    internal static bool IsAllowedPermission(string? kind, string? toolName, IReadOnlySet<string> allowedTools) =>
-        kind == "custom_tool" && toolName is not null && allowedTools.Contains(toolName);
+    internal static SessionConfig CreateSessionConfig(string systemMessage, List<AIFunction> tools)
+    {
+        var names = tools.Select(tool => tool.Name).ToList();
+        if (names.Count != ProposalToolNames.Count || !ProposalToolNames.SetEquals(names) ||
+            tools.Any(tool => !tool.AdditionalProperties.TryGetValue("skip_permission", out var value) || value is not true))
+            throw new InvalidOperationException("Unexpected Copilot tool registration.");
+
+        return new SessionConfig
+        {
+            Model = "gpt-4.1",
+            SystemMessage = new SystemMessageConfig
+            {
+                Mode = SystemMessageMode.Append,
+                Content = systemMessage,
+            },
+            Tools = tools,
+            AvailableTools = names,
+            // SDK 0.2.0 does not expose a ToolName on the base PermissionRequest.
+            // Application-owned proposal tools opt out at registration; all
+            // permission requests that reach this callback are denied.
+            OnPermissionRequest = (_, _) => Task.FromResult(new PermissionRequestResult
+            {
+                Kind = PermissionRequestResultKind.DeniedByRules
+            })
+        };
+    }
 
     public async ValueTask DisposeAsync()
     {

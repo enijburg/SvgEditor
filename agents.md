@@ -203,9 +203,10 @@ must pass. Keep the existing test suite intact and report module coverage separa
 
 Copilot is development-only, disabled by default and requires an explicitly
 configured HTTPS operator credential. Never publish credentials in client files
-or record prompt/context/credential contents in application telemetry. Only
-registered proposal tools may receive permission; no shell, file, network,
-MCP or memory permissions. Both API and Application must enforce the shared
+or record prompt/context/credential contents in application telemetry. Reject every SDK permission callback.
+Only the explicitly allowlisted, application-owned in-memory proposal and
+summary functions may use the per-tool registration exemption. Never exempt
+shell, file, network, MCP, memory or arbitrary tools. Both API and Application must enforce the shared
 Contracts proposal policy. Bind approval to the exact ordered commands and
 context with an expiring single-use ticket; simulate and check live state before
 commit. Production identity delegation and runtime isolation are release gates.
