@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
+using SvgEditor.Web.Shared.Security;
 
 namespace SvgEditor.Web.Features.IO.ImportSvg;
 
@@ -10,8 +11,12 @@ public sealed class ImportSvgHandler : IRequestHandler<ImportSvgCommand, SvgDocu
 
     public Task<SvgDocument> Handle(ImportSvgCommand request, CancellationToken cancellationToken = default)
     {
-        var xDoc = XDocument.Parse(request.SvgContent);
+        cancellationToken.ThrowIfCancellationRequested();
+        var xDoc = BoundedSvgXml.Parse(request.SvgContent);
         var root = xDoc.Root ?? throw new InvalidOperationException("Invalid SVG: no root element.");
+        if (root.Name.LocalName != "svg" ||
+            (root.Name.Namespace != SvgNs && root.Name.Namespace != XNamespace.None))
+            throw new InvalidOperationException("Invalid SVG: expected an SVG root element.");
 
         var attrs = root.Attributes()
             .Where(a => !a.IsNamespaceDeclaration)

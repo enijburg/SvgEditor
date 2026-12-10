@@ -29,3 +29,8 @@ Windows baseline revision 470d8960: restore, audit, warning-free build and 252 t
 Coverage measurement and cross-platform lockfile review are still required.
 Feature branches may be prepared as stacked branches but must not be merged into
 main before their prerequisite validation and review gates are met.
+
+Secure preview implementation: feature/secure-svg-rendering. Bounded XML,
+allowlisted render projection, scoped DOM IDs, source-export confirmation and
+policy regression tests are implemented. Browser security tests and validation
+remain pending. See ADR-008.

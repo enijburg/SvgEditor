@@ -1,8 +1,10 @@
 @using SvgEditor.Web.Features.Canvas.Models
+@using Microsoft.AspNetCore.Components.Rendering
+@using System.Xml.Linq
 
 @if (Element is SvgGroup group)
 {
-    <g @attributes="GetAttributes(group)">
+    <g @attributes="SvgRenderPolicy.AttributesFor(group)">
         @foreach (var child in group.Children)
         {
             <SvgElementRenderer Element="child" SelectedIds="SelectedIds" />
@@ -11,46 +13,46 @@
 }
 else if (Element is SvgRect)
 {
-    <rect @attributes="GetAttributes(Element)" />
+    <rect @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgCircle)
 {
-    <circle @attributes="GetAttributes(Element)" />
+    <circle @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgEllipse)
 {
-    <ellipse @attributes="GetAttributes(Element)" />
+    <ellipse @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgLine)
 {
-    <line @attributes="GetHitAreaAttributes(Element)" />
-    <line @attributes="GetAttributes(Element)" />
+    <line @attributes="SvgRenderPolicy.HitAreaAttributesFor(Element)" />
+    <line @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgPolyline)
 {
-    <polyline @attributes="GetHitAreaAttributes(Element)" />
-    <polyline @attributes="GetAttributes(Element)" />
+    <polyline @attributes="SvgRenderPolicy.HitAreaAttributesFor(Element)" />
+    <polyline @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgPolygon)
 {
-    <polygon @attributes="GetAttributes(Element)" />
+    <polygon @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgPath)
 {
-    <path @attributes="GetHitAreaAttributes(Element)" />
-    <path @attributes="GetAttributes(Element)" />
+    <path @attributes="SvgRenderPolicy.HitAreaAttributesFor(Element)" />
+    <path @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgImage)
 {
-    <image @attributes="GetAttributes(Element)" />
+    <image @attributes="SvgRenderPolicy.AttributesFor(Element)" />
 }
 else if (Element is SvgText textEl)
 {
-    @((MarkupString)RenderSvgText(textEl))
+    @RenderSvgText(textEl)
 }
 else if (Element is SvgUnknown unknownEl)
 {
-    @((MarkupString)RenderUnknown(unknownEl))
+    @RenderUnknown(unknownEl)
 }
 else if (Element is SvgComment)
 {
@@ -59,7 +61,7 @@ else if (Element is SvgComment)
 else
 {
     @* Fallback — should not normally be reached *@
-    <g @attributes="GetAttributes(Element)"></g>
+    <g @attributes="SvgRenderPolicy.AttributesFor(Element)"></g>
 }
 
 @code {
@@ -67,73 +69,39 @@ else
     [Parameter] public string? SelectedId { get; set; }
     [Parameter] public IReadOnlySet<string>? SelectedIds { get; set; }
 
-    private bool IsSelected(string id) =>
-        SelectedIds is not null ? SelectedIds.Contains(id) : id == SelectedId;
-
-    private Dictionary<string, object> GetAttributes(SvgElement element)
+    private static RenderFragment RenderSvgText(SvgText element) => builder =>
     {
-        var result = new Dictionary<string, object>();
-        foreach (var (k, v) in element.Attributes)
+        builder.OpenElement(0, "text");
+        builder.AddMultipleAttributes(1, SvgRenderPolicy.AttributesFor(element));
+        builder.AddContent(2, element.Content);
+        builder.CloseElement();
+    };
+
+    private static RenderFragment RenderUnknown(SvgUnknown element) => builder =>
+    {
+        var projected = SvgRenderPolicy.ProjectUnknown(element);
+        if (projected is not null)
+            RenderNode(builder, projected);
+    };
+
+    private static void RenderNode(RenderTreeBuilder builder, XElement element)
+    {
+        builder.OpenElement(0, element.Name.LocalName);
+        builder.AddMultipleAttributes(1, element.Attributes()
+            .Select(attribute => new KeyValuePair<string, object>(attribute.Name.LocalName, attribute.Value)));
+        foreach (var node in element.Nodes())
         {
-            if (k == "data-element-id") continue;
-            result[k] = v;
+            if (node is XElement child)
+            {
+                builder.OpenRegion(2);
+                RenderNode(builder, child);
+                builder.CloseRegion();
+            }
+            else if (node is XText text)
+            {
+                builder.AddContent(3, text.Value);
+            }
         }
-        result["data-element-id"] = element.Id;
-        return result;
-    }
-
-    /// <summary>
-    /// Builds attributes for an invisible wider hit-area element rendered behind
-    /// thin stroke-based elements (path, line, polyline) so they are easy to click.
-    /// </summary>
-    private static Dictionary<string, object> GetHitAreaAttributes(SvgElement element)
-    {
-        var result = new Dictionary<string, object>();
-
-        // Copy only geometry and transform attributes needed for hit-testing
-        foreach (var (k, v) in element.Attributes)
-        {
-            if (k is "data-element-id") continue;
-            // Keep geometry: d, points, x1/y1/x2/y2, transform
-            // Strip visual: fill, stroke, stroke-width, opacity, marker-*, filter, class
-            if (k is "fill" or "stroke" or "stroke-width" or "opacity"
-                or "filter" or "class"
-                or "stroke-dasharray" or "stroke-linecap" or "stroke-linejoin")
-                continue;
-            if (k.StartsWith("marker", StringComparison.Ordinal))
-                continue;
-            result[k] = v;
-        }
-
-        result["data-element-id"] = element.Id;
-        result["fill"] = "none";
-        result["stroke"] = "transparent";
-        result["stroke-width"] = "12";
-        result["pointer-events"] = "stroke";
-
-        return result;
-    }
-
-    private static MarkupString RenderSvgText(SvgText textEl)
-    {
-        var attrString = string.Join(" ", textEl.Attributes
-            .Where(kvp => kvp.Key != "data-element-id")
-            .Select(kvp =>
-                $"{System.Net.WebUtility.HtmlEncode(kvp.Key)}=\"{System.Net.WebUtility.HtmlEncode(kvp.Value)}\""));
-        attrString += $" data-element-id=\"{System.Net.WebUtility.HtmlEncode(textEl.Id)}\"";
-        var content = System.Net.WebUtility.HtmlEncode(textEl.Content);
-        return new MarkupString($"<text {attrString}>{content}</text>");
-    }
-
-    private MarkupString RenderUnknown(SvgUnknown element)
-    {
-        var tag = System.Net.WebUtility.HtmlEncode(element.Tag);
-        var attrs = element.Attributes
-            .Where(kvp => kvp.Key != "data-element-id")
-            .Select(kvp =>
-                $"{System.Net.WebUtility.HtmlEncode(kvp.Key)}=\"{System.Net.WebUtility.HtmlEncode(kvp.Value)}\"");
-        var attrString = string.Join(" ", attrs);
-        attrString += $" data-element-id=\"{System.Net.WebUtility.HtmlEncode(element.Id)}\"";
-        return new MarkupString($"<{tag} {attrString}>{element.InnerXml}</{tag}>");
+        builder.CloseElement();
     }
 }

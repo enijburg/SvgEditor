@@ -37,9 +37,15 @@
     </div>
 
     <StylePanel />
+    @if (_notice is not null)
+    {
+        <span role="alert" class="text-warning">@_notice</span>
+    }
 </div>
 
 @code {
+    private string? _notice;
+
     protected override void OnInitialized()
     {
         EditorState.OnStateChanged += OnStateChanged;
@@ -52,18 +58,34 @@
 
     private async Task OpenFile()
     {
-        var content = await JSRuntime.InvokeAsync<string?>("svgEditorFile.openFilePicker");
-        if (content is null) return;
+        _notice = null;
+        try
+        {
+            var content = await JSRuntime.InvokeAsync<string?>("svgEditorFile.openFilePicker");
+            if (content is null) return;
 
-        var document = await Mediator.Send(new ImportSvgCommand(content));
-        EditorState.Document = document;
-        HistoryStack.Clear();
-        EditorState.NotifyStateChanged();
+            var document = await Mediator.Send(new ImportSvgCommand(content));
+            EditorState.Document = document;
+            EditorState.SelectedElementId = null;
+            EditorState.SelectedElementIds.Clear();
+            HistoryStack.Clear();
+            if (SvgRenderPolicy.HasRestrictedContent(document))
+                _notice = "Some SVG content is restricted in the preview. Export may retain the original content.";
+            EditorState.NotifyStateChanged();
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException or ArgumentException or Microsoft.JSInterop.JSException)
+        {
+            _notice = "Unable to open the SVG: " + ex.Message;
+        }
     }
 
     private async Task SaveFile()
     {
         if (EditorState.Document is null) return;
+
+        if (SvgRenderPolicy.HasRestrictedContent(EditorState.Document) &&
+            !await JSRuntime.InvokeAsync<bool>("svgEditorFile.confirmSourceExport"))
+            return;
 
         var svg = await Mediator.Send(new ExportSvgCommand(EditorState.Document));
         await JSRuntime.InvokeVoidAsync("svgEditorFile.downloadFile", "export.svg", svg);
