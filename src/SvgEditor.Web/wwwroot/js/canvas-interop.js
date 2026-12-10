@@ -6,6 +6,8 @@ window.svgEditorCanvas = (function () {
     let isResizing = false;
     let resizeHandle = null;
     let lastSvgPoint = null;
+    let lastClientPoint = null;
+    let gestureInverse = null;
     let inputQueue = Promise.resolve();
     let generation = 0;
     let pendingInput = 0;
@@ -36,17 +38,31 @@ window.svgEditorCanvas = (function () {
         });
     }
 
-    function getSvgPoint(evt) {
-        const pt = svgElement.createSVGPoint();
-        pt.x = evt.clientX;
-        pt.y = evt.clientY;
+    function beginPointer(evt) {
         const ctm = svgElement.getScreenCTM();
-        if (!ctm) return null;
-        return pt.matrixTransform(ctm.inverse());
+        if (!ctm) return false;
+        const inverse = ctm.inverse();
+        const point = new DOMPoint(evt.clientX, evt.clientY).matrixTransform(inverse);
+        if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return false;
+
+        // A selection may change toolbar height and thus the canvas CTM.
+        // Freeze the gesture coordinate frame at pointer-down. Only actual
+        // pointer displacement can move geometry; layout movement cannot.
+        gestureInverse = inverse;
+        lastClientPoint = { x: evt.clientX, y: evt.clientY };
+        lastSvgPoint = { x: point.x, y: point.y };
+        return true;
+    }
+
+    function resetPointer() {
+        lastSvgPoint = null;
+        lastClientPoint = null;
+        gestureInverse = null;
     }
 
     function onMouseDown(evt) {
         if (evt.button !== 0 || !dotNetRef || !svgElement) return;
+        if (!beginPointer(evt)) return;
         let target = evt.target;
 
         // Check if the click is on a resize handle
@@ -56,7 +72,6 @@ window.svgEditorCanvas = (function () {
             isDragging = false;
             isFencing = false;
             resizeHandle = target.getAttribute('data-resize-handle');
-            lastSvgPoint = getSvgPoint(evt);
             queueCall('OnResizeHandleMouseDown', resizeHandle,
                 lastSvgPoint ? lastSvgPoint.x : 0,
                 lastSvgPoint ? lastSvgPoint.y : 0);
@@ -74,7 +89,6 @@ window.svgEditorCanvas = (function () {
             ? target.getAttribute('data-element-id')
             : null;
 
-        lastSvgPoint = getSvgPoint(evt);
         const ctrlKey = evt.ctrlKey || evt.metaKey;
 
         if (elementId && !ctrlKey) {
@@ -107,14 +121,17 @@ window.svgEditorCanvas = (function () {
 
     function onMouseMove(evt) {
         if (!isDragging && !isFencing && !isResizing) return;
-        if (!lastSvgPoint) return;
+        if (!lastSvgPoint || !lastClientPoint || !gestureInverse) return;
         evt.preventDefault();
-        const pt = getSvgPoint(evt);
-        if (!pt) return;
-        const dx = pt.x - lastSvgPoint.x;
-        const dy = pt.y - lastSvgPoint.y;
+        const clientDx = evt.clientX - lastClientPoint.x;
+        const clientDy = evt.clientY - lastClientPoint.y;
+        if (clientDx === 0 && clientDy === 0) return;
+        const dx = gestureInverse.a * clientDx + gestureInverse.c * clientDy;
+        const dy = gestureInverse.b * clientDx + gestureInverse.d * clientDy;
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+        const pt = { x: lastSvgPoint.x + dx, y: lastSvgPoint.y + dy };
+        lastClientPoint = { x: evt.clientX, y: evt.clientY };
         lastSvgPoint = pt;
-        if (dx === 0 && dy === 0) return;
         if (isResizing) {
             queueCall('OnResizeMouseMove', dx, dy, pt.x, pt.y);
         } else {
@@ -126,13 +143,13 @@ window.svgEditorCanvas = (function () {
         if (!isDragging && !isFencing && !isResizing) return;
         // Account for a release position not delivered as a separate move.
         onMouseMove(evt);
-        const pt = getSvgPoint(evt);
+        const pt = lastSvgPoint;
         const wasResizing = isResizing;
         isDragging = false;
         isFencing = false;
         isResizing = false;
         resizeHandle = null;
-        lastSvgPoint = null;
+        resetPointer();
         if (wasResizing) {
             queueCall('OnResizeMouseUp');
         } else {
@@ -203,7 +220,7 @@ window.svgEditorCanvas = (function () {
             isFencing = false;
             isResizing = false;
             resizeHandle = null;
-            lastSvgPoint = null;
+            resetPointer();
         }
     };
 })();

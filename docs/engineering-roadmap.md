@@ -107,3 +107,14 @@ Browser validation: feature/editor-browser-validation. Separate Playwright
 MSTest suite, real published WASM bundle, isolated HTTPS host, mandatory
 browser publish/install/test phases and trace/screenshot evidence. See ADR-015.
 Windows and Linux acceptance pending.
+
+Browser validation revision 646baee3: Windows session 20261210-195732091,
+14/15 phases, 431/431 unit/API tests, 0/11 browser cases due to shared
+loopback HTTPS startup failure (ERR_CONNECTION_CLOSED). Windows CI reproduced
+that failure. Ubuntu CI passed 7/11 browser cases; traces identified a
+selection-induced canvas layout shift creating a false drag (rectangle y
+changed 40 -> 32.779991149902344 on click), and TargetInvocationException
+wrapping the rejected SVG import. Corrected Windows certificate key storage,
+added pinned HTTPS readiness probe, stabilized the pointer gesture coordinate
+frame, and preserved mediator handler exceptions. Added click-only and
+synchronous/faulted-task exception regression cases. Revalidation pending.

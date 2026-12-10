@@ -1,3 +1,6 @@
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+
 namespace SvgEditor.Web.Shared.Mediator;
 
 public sealed class Mediator(IServiceProvider serviceProvider) : IMediator
@@ -10,6 +13,17 @@ public sealed class Mediator(IServiceProvider serviceProvider) : IMediator
             ?? throw new InvalidOperationException($"No handler registered for {requestType.Name}");
 
         var method = handlerType.GetMethod("Handle")!;
-        return (Task<TResponse>)method.Invoke(handler, [request, cancellationToken])!;
+        try
+        {
+            return (Task<TResponse>)method.Invoke(handler, [request, cancellationToken])!;
+        }
+        catch (TargetInvocationException exception) when (exception.InnerException is not null)
+        {
+            // Reflection wraps synchronous failures but not faulted tasks.
+            // Callers must observe the original domain/validation exception
+            // consistently, with its original stack trace intact.
+            ExceptionDispatchInfo.Capture(exception.InnerException).Throw();
+            throw;
+        }
     }
 }

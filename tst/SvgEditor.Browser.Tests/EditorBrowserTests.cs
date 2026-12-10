@@ -301,6 +301,17 @@ public sealed class EditorBrowserTests(TestContext testContext)
     }
 
     [TestMethod]
+    public async Task SelectingAnElement_DoesNotMoveGeometryOrCreateHistory()
+    {
+        await OpenAsync(BasicSvg);
+        await ClickAtAsync(60, 60);
+        await Page.Locator(Canvas + " [data-resize-handle='se']").WaitForAsync();
+        await WaitNumberAsync(Canvas + " [data-element-id='a']", "x", 30, 0.001);
+        await WaitNumberAsync(Canvas + " [data-element-id='a']", "y", 40, 0.001);
+        Assert.IsTrue(await Button("Undo").IsDisabledAsync());
+    }
+
+    [TestMethod]
     public async Task DragResizeUndoRedo_UsesOneHistoryEntryPerGesture()
     {
         await OpenAsync(BasicSvg);

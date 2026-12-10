@@ -14,6 +14,36 @@ public sealed class MediatorTests
             => Task.FromResult(request.Value * 2);
     }
 
+    private sealed record RejectRequest(bool FaultedTask) : IRequest<int>;
+
+    private sealed class RejectHandler : IRequestHandler<RejectRequest, int>
+    {
+        public Task<int> Handle(RejectRequest request, CancellationToken cancellationToken = default)
+        {
+            var error = new System.Xml.XmlException("SVG rejected.");
+            if (request.FaultedTask)
+                return Task.FromException<int>(error);
+            throw error;
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Send_PreservesHandlerExceptionType(bool faultedTask)
+    {
+        var services = new ServiceCollection();
+        services.AddScoped<IRequestHandler<RejectRequest, int>, RejectHandler>();
+        services.AddScoped<IMediator, SvgEditor.Web.Shared.Mediator.Mediator>();
+        using var provider = services.BuildServiceProvider();
+        var mediator = provider.GetRequiredService<IMediator>();
+
+        var error = await Assert.ThrowsExactlyAsync<System.Xml.XmlException>(
+            async () => await mediator.Send(new RejectRequest(faultedTask)));
+
+        Assert.AreEqual("SVG rejected.", error.Message);
+    }
+
     [TestMethod]
     public async Task Send_DispatchesToRegisteredHandler()
     {

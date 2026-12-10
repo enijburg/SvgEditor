@@ -42,3 +42,13 @@ Inspect a trace with the Playwright installer script's show-trace command.
 Browser tests are Chromium-only. Visual evidence is diagnostic, not pixel-exact
 comparison. Browser execution is not included in Coverlet line/branch coverage.
 Live Copilot CLI and production host security remain separate acceptance gates.
+
+## Host readiness and interaction regression evidence
+
+The HTTPS host verifies a real pinned-certificate TLS request before Chromium
+starts. On Windows, import the short-lived generated certificate's key into
+a temporary current-user key container for Schannel compatibility; on other
+platforms use an in-memory key. No machine trust-store modification is needed.
+The test context remains isolated. The pointer coordinate frame is captured
+at gesture start so selection-induced layout shifts cannot create edits.
+The mediator preserves original handler exception types for rejected imports.
