@@ -22,8 +22,9 @@ public sealed class CopilotSecurityPolicyTests
     {
         var tools = CopilotPlanningService.CreateToolsForTesting(Context(), []);
         var config = CopilotSessionRunner.CreateSessionConfig("Propose edits only.", tools);
-        Assert.IsNotNull(config.OnPermissionRequest);
-        var decision = await config.OnPermissionRequest(default!, default!);
+        var handler = config.OnPermissionRequest;
+        Assert.IsNotNull(handler);
+        var decision = await handler(default!, default!);
         Assert.AreEqual(PermissionRequestResultKind.DeniedByRules, decision.Kind);
     }
 
@@ -45,7 +46,7 @@ public sealed class CopilotSecurityPolicyTests
         foreach (var tool in tools)
         {
             Assert.IsTrue(tool.AdditionalProperties.TryGetValue("skip_permission", out var skip));
-            Assert.AreEqual(true, skip);
+            Assert.IsTrue(skip is true);
         }
     }
 
