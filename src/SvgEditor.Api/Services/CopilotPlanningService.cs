@@ -10,6 +10,7 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
 {
     private readonly ILogger<CopilotPlanningService> logger;
     private readonly ICopilotSessionRunner runner;
+    private readonly TimeProvider clock;
     private readonly SemaphoreSlim planningGate = new(1, 1);
 
     public CopilotPlanningService(ILogger<CopilotPlanningService> logger)
@@ -17,10 +18,12 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
     {
     }
 
-    internal CopilotPlanningService(ILogger<CopilotPlanningService> logger, ICopilotSessionRunner runner)
+    internal CopilotPlanningService(ILogger<CopilotPlanningService> logger, ICopilotSessionRunner runner,
+        TimeProvider? clock = null)
     {
         this.logger = logger;
         this.runner = runner;
+        this.clock = clock ?? TimeProvider.System;
     }
 
     public async Task<PlanResponse> PlanAsync(PlanRequest request, CancellationToken cancellationToken = default)
@@ -33,9 +36,9 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
 
         try
         {
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(45));
-            return await PlanCoreAsync(request, deadline.Token);
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45), clock);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            return await PlanCoreAsync(request, linked.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -375,8 +378,8 @@ public sealed partial class CopilotPlanningService : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await runner.DisposeAsync();
-        planningGate.Dispose();
+        try { await runner.DisposeAsync(); }
+        finally { planningGate.Dispose(); }
     }
 
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Copilot runtime unavailable.")]

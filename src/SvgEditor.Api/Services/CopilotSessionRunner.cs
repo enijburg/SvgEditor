@@ -13,20 +13,35 @@ internal sealed class CopilotSessionRunner : ICopilotSessionRunner
         "add_arrow_between_selection", "place_text_on_line", "get_selection", "get_document_summary"
     };
 
-    private CopilotClient? _client;
-    private string? _workingDirectory;
+    private static readonly TimeSpan SessionTimeout = TimeSpan.FromSeconds(30);
+    private readonly Func<CopilotClientOptions, ICopilotTransportClient> _createClient;
+    private readonly TimeProvider _clock;
     private readonly SemaphoreSlim _clientLock = new(1, 1);
+    private ICopilotTransportClient? _client;
+    private string? _workingDirectory;
+    private bool _disposed;
+
+    public CopilotSessionRunner() : this(options => new CopilotSdkTransport(options), TimeProvider.System)
+    {
+    }
+
+    internal CopilotSessionRunner(Func<CopilotClientOptions, ICopilotTransportClient> createClient, TimeProvider clock)
+    {
+        _createClient = createClient;
+        _clock = clock;
+    }
 
     public async Task EnsureStartedAsync(CancellationToken cancellationToken)
     {
         await _clientLock.WaitAsync(cancellationToken);
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (_client is not null)
                 return;
 
             _workingDirectory ??= Directory.CreateTempSubdirectory("svgeditor-copilot-").FullName;
-            var candidate = new CopilotClient(new CopilotClientOptions
+            var candidate = _createClient(new CopilotClientOptions
             {
                 Cwd = _workingDirectory,
                 LogLevel = "error"
@@ -34,20 +49,14 @@ internal sealed class CopilotSessionRunner : ICopilotSessionRunner
             try
             {
                 await candidate.StartAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
                 _client = candidate;
             }
             catch
             {
-                // A failed startup must not poison the cached client for subsequent requests.
-                try
-                {
-                    await candidate.DisposeAsync();
-                }
-                catch
-                {
-                    // Preserve the original startup exception.
-                }
-
+                // A failed startup must not poison the cached client.
+                try { await candidate.DisposeAsync(); }
+                catch { /* Preserve the original startup exception. */ }
                 throw;
             }
         }
@@ -57,51 +66,78 @@ internal sealed class CopilotSessionRunner : ICopilotSessionRunner
         }
     }
 
-    public async Task<string> RunAsync(
-        string systemMessage,
-        string prompt,
-        List<AIFunction> tools,
+    public async Task<string> RunAsync(string systemMessage, string prompt, List<AIFunction> tools,
         CancellationToken cancellationToken)
     {
-        var client = _client ?? throw new InvalidOperationException("Copilot client has not started.");
-        cancellationToken.ThrowIfCancellationRequested();
-        var assistantContent = "";
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        await using var session = await client.CreateSessionAsync(
-            CreateSessionConfig(systemMessage, tools), cancellationToken);
-
-        using var errorCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        errorCts.CancelAfter(TimeSpan.FromSeconds(30));
-
-        using var registration = errorCts.Token.Register(() =>
+        await _clientLock.WaitAsync(cancellationToken);
+        try
         {
-            if (cancellationToken.IsCancellationRequested)
-                done.TrySetCanceled(cancellationToken);
-            else
-                done.TrySetException(new TimeoutException("Copilot session timed out after 30 seconds."));
-        });
-
-        using var subscription = session.On(evt =>
-        {
-            switch (evt)
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var client = _client ?? throw new InvalidOperationException("Copilot client has not started.");
+            var config = CreateSessionConfig(systemMessage, tools);
+            using var deadline = new CancellationTokenSource(SessionTimeout, _clock);
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+            try
             {
-                case AssistantMessageEvent msg:
-                    assistantContent = msg.Data.Content ?? assistantContent;
-                    break;
-                case SessionIdleEvent:
-                    done.TrySetResult();
-                    break;
-                case SessionErrorEvent:
-                    done.TrySetException(new InvalidOperationException("Copilot session error."));
-                    break;
+                // The session deadline covers creation, sending and waiting for
+                // the terminal event. Cancellation is cooperative at the SDK boundary.
+                await using var session = await client.CreateSessionAsync(config, linked.Token);
+                linked.Token.ThrowIfCancellationRequested();
+                var completion = new SessionCompletion();
+                using var subscription = session.Subscribe(completion.Receive);
+                await session.SendAsync(prompt, linked.Token);
+                var outcome = await completion.Task.WaitAsync(linked.Token);
+                linked.Token.ThrowIfCancellationRequested();
+                if (!outcome.Success)
+                    throw new InvalidOperationException("Copilot session error.");
+                return outcome.Content;
             }
-        });
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                throw new TimeoutException("Copilot session timed out after 30 seconds.");
+            }
+        }
+        finally
+        {
+            _clientLock.Release();
+        }
+    }
 
-        await session.SendAsync(new MessageOptions { Prompt = prompt }, errorCts.Token);
-        await done.Task;
+    private readonly record struct SessionOutcome(bool Success, string Content);
 
-        return assistantContent;
+    // Events may arrive during SendAsync or on an SDK dispatch thread. Capture
+    // content at the first terminal event, ignoring late messages/errors.
+    // Store failures as data to avoid an unobserved fault if sending itself fails.
+    private sealed class SessionCompletion
+    {
+        private readonly object _gate = new();
+        private readonly TaskCompletionSource<SessionOutcome> _done =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private string _assistantContent = "";
+
+        public Task<SessionOutcome> Task => _done.Task;
+
+        public void Receive(SessionEvent evt)
+        {
+            lock (_gate)
+            {
+                if (_done.Task.IsCompleted)
+                    return;
+
+                switch (evt)
+                {
+                    case AssistantMessageEvent message:
+                        _assistantContent = message.Data.Content ?? _assistantContent;
+                        break;
+                    case SessionIdleEvent:
+                        _done.TrySetResult(new SessionOutcome(true, _assistantContent));
+                        break;
+                    case SessionErrorEvent:
+                        _done.TrySetResult(new SessionOutcome(false, ""));
+                        break;
+                }
+            }
+        }
     }
 
     internal static SessionConfig CreateSessionConfig(string systemMessage, List<AIFunction> tools)
@@ -133,26 +169,41 @@ internal sealed class CopilotSessionRunner : ICopilotSessionRunner
 
     public async ValueTask DisposeAsync()
     {
-        if (_client is not null)
+        // Serialize teardown with startup and active sessions. Retain the
+        // managed semaphore so queued callers can observe the disposed state.
+        // No native wait handle is acquired.
+        await _clientLock.WaitAsync();
+        try
         {
+            if (_disposed)
+                return;
+            _disposed = true;
+
+            var client = _client;
+            _client = null;
             try
             {
-                await _client.StopAsync();
+                if (client is not null)
+                {
+                    try { await client.StopAsync(); }
+                    catch { /* Still dispose the client if stopping fails. */ }
+                    await client.DisposeAsync();
+                }
             }
-            catch
+            finally
             {
-                // Best-effort cleanup
+                if (_workingDirectory is not null)
+                {
+                    try { Directory.Delete(_workingDirectory, recursive: true); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    _workingDirectory = null;
+                }
             }
-
-            await _client.DisposeAsync();
         }
-
-        _clientLock.Dispose();
-        if (_workingDirectory is not null)
+        finally
         {
-            try { Directory.Delete(_workingDirectory, recursive: true); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            _clientLock.Release();
         }
     }
 }
