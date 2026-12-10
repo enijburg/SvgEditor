@@ -1,0 +1,24 @@
+# Engineering roadmap
+
+Baseline: main 7e60053eb436fbedd6f1c76f48eb2032477540ac.
+
+Each feature branch must preserve the main branch until reviewed and validated.
+No implementation is considered accepted until restore/build/tests and the
+relevant browser/security checks have succeeded.
+
+| Workstream | Acceptance criteria |
+|---|---|
+| Engineering baseline | Reproducible SDK, dependency management, validation and CI; measured coverage and reviewed lock files |
+| Secure SVG rendering | No active content, external network requests or unsafe attributes from imported SVG in editor DOM |
+| Persistence and fidelity | Typed storage roundtrip, comments/namespaces/metadata preserved; unsupported constructs never silently lost |
+| Architecture boundaries | Pure editing core, application operations and shared contracts with enforced dependencies |
+| Document transactions | Atomic commit, rollback, undo/redo, bounded history, revision checks |
+| Geometry | Affine transforms, full path semantics, consistent bounds, repeated resize, nested groups |
+| Connectors | Stable semantic endpoints, routing and label recalculation on all relevant mutations |
+| Copilot boundary | Fail-closed deployment, least privilege, request limits, private telemetry, shared contracts and validated execution |
+| Browser validation | Browser tests for import, render, move, resize, history, persistence and malicious input |
+| Platform modernization | Verified .NET 11/Aspire upgrade with dependency audit and passing regression suite |
+| Editor capabilities | Creation, rotation, layers, z-order and styling via the same transaction boundary |
+
+The proposed workstream order does not waive security requirements. Production
+deployment remains blocked until the security and validation acceptance gates pass.
