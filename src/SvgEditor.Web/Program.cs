@@ -20,7 +20,7 @@ builder.Services.AddMediator(assembly);
 builder.Services.AddValidators(assembly);
 
 builder.Services.AddSingleton<EditorState>();
-builder.Services.AddSingleton<HistoryStack>();
+builder.Services.AddSingleton(services => services.GetRequiredService<EditorState>().History);
 builder.Services.AddSingleton<IStorageService, BrowserStorageService>();
 builder.Services.AddSingleton<AutoSaveService>();
 

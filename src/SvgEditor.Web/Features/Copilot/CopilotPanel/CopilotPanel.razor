@@ -16,10 +16,10 @@
                @bind="_prompt"
                @bind:event="oninput"
                @onkeydown="OnKeyDown"
-               disabled="@_isLoading" />
+               disabled="@(_isLoading || _isApplying)" />
         <button class="copilot-send-btn"
                 @onclick="OnPlanClicked"
-                disabled="@(string.IsNullOrWhiteSpace(_prompt) || _isLoading || EditorState.Document is null)">
+                disabled="@(string.IsNullOrWhiteSpace(_prompt) || _isLoading || _isApplying || EditorState.Document is null)">
             @if (_isLoading)
             {
                 <span>⏳</span>
@@ -84,7 +84,7 @@
                             <span>✅ Apply</span>
                         }
                     </button>
-                    <button class="copilot-dismiss-btn" @onclick="OnDismissClicked">
+                    <button class="copilot-dismiss-btn" @onclick="OnDismissClicked" disabled="@_isApplying">
                         Dismiss
                     </button>
                 </div>
@@ -130,6 +130,8 @@
 
     private async Task OnPlanClicked()
     {
+        if (_isApplying || _isLoading)
+            return;
         _errorMessage = null;
         _planResponse = null;
         _applyResult = null;
@@ -158,8 +160,16 @@
 
     private async Task OnApplyClicked()
     {
-        if (_planResponse is null || _planContext is null)
+        if (_isApplying || _isLoading || _planResponse is null || _planContext is null)
             return;
+
+        var plan = _planResponse;
+        var context = _planContext;
+        if (!plan.Validation.IsValid || !ContextBuilder.IsCurrent(context))
+        {
+            _errorMessage = "The plan is invalid or stale. Request a new Copilot plan.";
+            return;
+        }
 
         _isApplying = true;
         _applyResult = null;
@@ -170,9 +180,9 @@
             // Server-side validation
             var applyRequest = new ApplyRequest
             {
-                Commands = _planResponse.Commands,
-                DocumentVersion = _planContext.DocumentVersion,
-                Context = _planContext
+                Commands = plan.Commands,
+                DocumentVersion = ContextBuilder.CurrentVersion,
+                Context = context
             };
 
             var serverResult = await ApiClient.ApplyAsync(applyRequest);
@@ -189,10 +199,14 @@
             }
 
             // Apply commands locally as a single undoable transaction
-            await CommandApplier.ApplyCommandsAsync(_planResponse.Commands, $"Copilot: {_planResponse.Summary}");
-            ContextBuilder.IncrementVersion();
+            var changed = await CommandApplier.ApplyCommandsAsync(plan.Commands, $"Copilot: {plan.Summary}", context);
 
-            _applyResult = serverResult;
+            _applyResult = new ApplyResponse
+            {
+                Success = true,
+                Message = changed ? "Plan applied." : "Plan made no document changes.",
+                AppliedCommands = changed ? plan.Commands.Count : 0
+            };
             _planResponse = null;
             _planContext = null;
             _prompt = "";
@@ -209,6 +223,8 @@
 
     private void OnDismissClicked()
     {
+        if (_isApplying)
+            return;
         _planResponse = null;
         _planContext = null;
         _applyResult = null;

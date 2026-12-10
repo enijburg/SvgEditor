@@ -1,14 +1,12 @@
 using System.Globalization;
 using SvgEditor.Web.Features.Canvas.Models;
-using SvgEditor.Web.Features.Canvas.UpdateElement;
 using SvgEditor.Api.Contracts;
-using SvgEditor.Web.Features.History.PushHistory;
-using SvgEditor.Web.Features.Styling.UpdateStyle;
-using SvgEditor.Web.Shared.Mediator;
+using SvgEditor.Web.Shared.Editing;
+using System.Xml.Linq;
 
 namespace SvgEditor.Web.Features.Copilot.Services;
 
-public sealed class CopilotCommandApplier(IMediator mediator, EditorState editorState)
+public sealed class CopilotCommandApplier(EditorState editorState)
 {
     private const double ArcOffsetRatio = 0.2;
     private const double MinimumArcOffset = 30;
@@ -18,99 +16,47 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
     private const int ArrowheadWidth = 10;
     private const int ArrowheadHeight = 7;
 
-    public async Task ApplyCommandsAsync(IReadOnlyList<SvgCommand> commands, string description)
+    public Task<bool> ApplyCommandsAsync(IReadOnlyList<SvgCommand> commands, string description,
+        EditorContext? expectedContext = null, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null)
-            return;
+        if (expectedContext is not null && !new EditorContextBuilder(editorState).IsCurrent(expectedContext))
+            throw new InvalidOperationException("The document or selection has changed. Request a new Copilot plan.");
 
-        // Push history once before applying all commands (single undoable transaction)
-        await mediator.Send(new PushHistoryCommand(description));
+        var selection = (expectedContext?.Selection ?? editorState.SelectedElementIds.ToArray()).ToArray();
 
-        foreach (var command in commands)
+        // No asynchronous dispatch or I/O inside this transaction. Every command
+        // operates on the same detached draft; failure discards the entire batch.
+        var committed = editorState.Commit(description, document =>
         {
-            await ApplyCommandAsync(command);
-        }
+            foreach (var command in commands)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                document = ApplyCommand(document, selection, command);
+            }
+
+            return document;
+        }, cancellationToken: cancellationToken);
+
+        return Task.FromResult(committed);
     }
 
-    private async Task ApplyCommandAsync(SvgCommand command)
-    {
-        switch (command)
+    private static SvgDocument ApplyCommand(SvgDocument document, string[] selection, SvgCommand command) =>
+        command switch
         {
-            case SetFillCommand fill:
-                await mediator.Send(new UpdateFillColorCommand([fill.ElementId], fill.Fill));
-                break;
+            SetFillCommand fill => DocumentStyleEdits.SetForeground(document, [fill.ElementId], fill.Fill),
+            SetStrokeCommand stroke => DocumentStyleEdits.SetStroke(document, stroke.ElementId, stroke.Stroke, stroke.Width),
+            MoveElementCommand move => DocumentEdits.Move(document, [move.ElementId], move.Dx, move.Dy, requireAll: true),
+            MoveSelectionCommand move => DocumentEdits.Move(document, RequireSelection(selection), move.Dx, move.Dy, requireAll: true),
+            AlignSelectionCommand align => ApplyAlignment(document, RequireSelection(selection), align.Alignment),
+            AddArrowBetweenSelectionCommand arrow => ApplyAddArrowBetweenSelection(document,
+                arrow.SourceElementId, arrow.TargetElementId, arrow.Stroke, arrow.StrokeWidth,
+                arrow.StrokeDashArray, arrow.SourceAnchor, arrow.TargetAnchor),
+            PlaceTextOnLineCommand label => ApplyPlaceTextOnLine(document, label.LineElementId, label.TextElementId),
+            _ => throw new InvalidOperationException("Unsupported SVG command.")
+        };
 
-            case SetStrokeCommand stroke:
-                var element = editorState.Document?.FindById(stroke.ElementId);
-                if (element is not null && editorState.Document is not null)
-                {
-                    element.Attributes["stroke"] = stroke.Stroke;
-                    element.Attributes["stroke-width"] = stroke.Width.ToString(CultureInfo.InvariantCulture);
-
-                    // Update marker colors (arrowheads) to match the new stroke color
-                    var markerIds = new HashSet<string>(StringComparer.Ordinal);
-                    UpdateFillColorHandler.CollectReferencedMarkerIds(element, markerIds);
-                    if (markerIds.Count > 0)
-                    {
-                        var sharedMarkerIds = UpdateFillColorHandler.FindSharedMarkerIds(
-                            editorState.Document.Elements, markerIds, [stroke.ElementId]);
-
-                        if (sharedMarkerIds.Count > 0)
-                        {
-                            var idMapping = UpdateFillColorHandler.CloneSharedMarkers(
-                                editorState.Document.Elements, sharedMarkerIds);
-                            UpdateFillColorHandler.RemapMarkerReferences(element, idMapping);
-
-                            var clonedIds = new HashSet<string>(idMapping.Values, StringComparer.Ordinal);
-                            UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, clonedIds, stroke.Stroke);
-
-                            var exclusiveIds = new HashSet<string>(
-                                markerIds.Except(sharedMarkerIds), StringComparer.Ordinal);
-                            if (exclusiveIds.Count > 0)
-                            {
-                                UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, exclusiveIds, stroke.Stroke);
-                            }
-                        }
-                        else
-                        {
-                            UpdateFillColorHandler.UpdateMarkerColors(editorState.Document.Elements, markerIds, stroke.Stroke);
-                        }
-                    }
-
-                    editorState.NotifyStateChanged();
-                }
-
-                break;
-
-            case MoveElementCommand move:
-                await mediator.Send(new UpdateElementCommand(move.ElementId, move.Dx, move.Dy));
-                break;
-
-            case MoveSelectionCommand selection:
-                var selectedIds = editorState.SelectedElementIds;
-                if (selectedIds.Count > 0)
-                {
-                    await mediator.Send(new UpdateMultipleElementsCommand(selectedIds, selection.Dx, selection.Dy));
-                }
-
-                break;
-
-            case AlignSelectionCommand align:
-                ApplyAlignment(align.Alignment);
-                break;
-
-            case AddArrowBetweenSelectionCommand arrow:
-                ApplyAddArrowBetweenSelection(arrow.SourceElementId, arrow.TargetElementId, arrow.Stroke, arrow.StrokeWidth, arrow.StrokeDashArray, arrow.SourceAnchor, arrow.TargetAnchor);
-                break;
-
-            case PlaceTextOnLineCommand label:
-                ApplyPlaceTextOnLine(label.LineElementId, label.TextElementId);
-                break;
-
-            default:
-                throw new InvalidOperationException("Unsupported SVG command.");
-        }
-    }
+    private static string[] RequireSelection(string[] selection) =>
+        selection.Length > 0 ? selection : throw new InvalidOperationException("No selected elements.");
 
     public static (SvgUnknown Defs, SvgPath Arrow) BuildArrowElements(
         BoundingBox sourceBBox,
@@ -170,7 +116,17 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
         // Build arrowhead marker as a defs element
         var refX = ArrowheadWidth;
         var refY = (ArrowheadHeight / 2.0).ToString(inv);
-        var markerXml = $"""<marker xmlns="http://www.w3.org/2000/svg" id="{markerId}" markerWidth="{ArrowheadWidth}" markerHeight="{ArrowheadHeight}" refX="{refX}" refY="{refY}" orient="auto"><polygon points="0 0, {ArrowheadWidth} {refY}, 0 {ArrowheadHeight}" fill="{arrowStroke}" /></marker>""";
+        XNamespace svg = "http://www.w3.org/2000/svg";
+        var markerXml = new XElement(svg + "marker",
+            new XAttribute("id", markerId),
+            new XAttribute("markerWidth", ArrowheadWidth),
+            new XAttribute("markerHeight", ArrowheadHeight),
+            new XAttribute("refX", refX),
+            new XAttribute("refY", refY),
+            new XAttribute("orient", "auto"),
+            new XElement(svg + "polygon",
+                new XAttribute("points", $"0 0, {ArrowheadWidth} {refY}, 0 {ArrowheadHeight}"),
+                new XAttribute("fill", arrowStroke))).ToString(SaveOptions.DisableFormatting);
         var defs = new SvgUnknown("defs")
         {
             Id = Guid.NewGuid().ToString(),
@@ -303,20 +259,17 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
         };
     }
 
-    private void ApplyAddArrowBetweenSelection(string sourceElementId, string targetElementId, string? stroke = null, double? strokeWidth = null, string? strokeDashArray = null, string? sourceAnchor = null, string? targetAnchor = null)
+    private static SvgDocument ApplyAddArrowBetweenSelection(SvgDocument doc, string sourceElementId, string targetElementId, string? stroke = null, double? strokeWidth = null, string? strokeDashArray = null, string? sourceAnchor = null, string? targetAnchor = null)
     {
-        if (editorState.Document is null)
-            return;
+        if (sourceElementId == targetElementId)
+            throw new InvalidOperationException("Connector endpoints must be different elements.");
+        if (strokeWidth.HasValue && (!double.IsFinite(strokeWidth.Value) || strokeWidth.Value < 0))
+            throw new ArgumentException("Stroke width must be finite and non-negative.");
 
-        var source = editorState.Document.FindById(sourceElementId);
-        var target = editorState.Document.FindById(targetElementId);
-        if (source is null || target is null)
-            return;
-
-        var sourceBBox = source.GetBoundingBox();
-        var targetBBox = target.GetBoundingBox();
-        if (sourceBBox is null || targetBBox is null)
-            return;
+        var source = DocumentEdits.RequireElement(doc, sourceElementId);
+        var target = DocumentEdits.RequireElement(doc, targetElementId);
+        var sourceBBox = source.GetBoundingBox() ?? throw new InvalidOperationException("Source has no editable bounds.");
+        var targetBBox = target.GetBoundingBox() ?? throw new InvalidOperationException("Target has no editable bounds.");
 
         var markerId = $"arrowhead-{Guid.NewGuid():N}";
         var arrowId = Guid.NewGuid().ToString();
@@ -324,8 +277,7 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
         var strokeWidthStr = strokeWidth?.ToString(CultureInfo.InvariantCulture);
         var (defs, arrow) = BuildArrowElements(sourceBBox, targetBBox, markerId, arrowId, stroke, strokeWidthStr, strokeDashArray, sourceAnchor, targetAnchor);
 
-        // Add defs and arrow path to the document
-        var doc = editorState.Document;
+        // Add defs and arrow path to the detached document
         var newElements = new List<SvgElement>(doc.Elements.Count + 2);
 
         // Insert defs before other elements (at the start, or after existing defs)
@@ -348,21 +300,16 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
 
         newElements.Add(arrow);
 
-        editorState.Document = doc.WithElements(newElements);
-
-        editorState.NotifyStateChanged();
+        return doc.WithElements(newElements);
     }
 
-    private void ApplyPlaceTextOnLine(string lineElementId, string textElementId)
+    private static SvgDocument ApplyPlaceTextOnLine(SvgDocument doc, string lineElementId, string textElementId)
     {
-        if (editorState.Document is null)
-            return;
-
-        var lineElement = editorState.Document.FindById(lineElementId);
-        var textElement = editorState.Document.FindById(textElementId);
+        var lineElement = DocumentEdits.RequireElement(doc, lineElementId);
+        var textElement = DocumentEdits.RequireElement(doc, textElementId);
 
         if (textElement is not SvgText text)
-            return;
+            throw new InvalidOperationException("The label target must be editable text.");
 
         // Derive path data from the source element.
         // SvgLine → use ToPathData(); SvgPath (e.g. arrow) → use its d attribute directly.
@@ -373,8 +320,8 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
             _ => null
         };
 
-        if (pathData is null)
-            return;
+        if (string.IsNullOrWhiteSpace(pathData))
+            throw new InvalidOperationException("The label source must be a non-empty line or path.");
 
         var updatedAttrs = new Dictionary<string, string>(text.Attributes)
         {
@@ -417,29 +364,19 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
         }
 
         var updatedText = new SvgText { Id = text.Id, Attributes = updatedAttrs, Content = text.Content };
-        editorState.Document = editorState.Document.ReplaceElement(updatedText);
-        editorState.NotifyStateChanged();
+        return doc.ReplaceElement(updatedText);
     }
 
-    private void ApplyAlignment(string alignment)
+    private static SvgDocument ApplyAlignment(SvgDocument doc, string[] selectedIds, string alignment)
     {
-        if (editorState.Document is null)
-            return;
-
-        var doc = editorState.Document;
-        var selectedIds = editorState.SelectedElementIds;
-        if (selectedIds.Count == 0)
-            return;
 
         var canvasWidth = doc.Width;
         var canvasHeight = doc.Height;
 
         foreach (var id in selectedIds)
         {
-            var element = doc.FindById(id);
-            var bbox = element?.GetBoundingBox();
-            if (element is null || bbox is null)
-                continue;
+            var element = DocumentEdits.RequireElement(doc, id);
+            var bbox = element.GetBoundingBox() ?? throw new InvalidOperationException("Element has no editable bounds.");
 
             var (dx, dy) = alignment.ToLowerInvariant() switch
             {
@@ -449,14 +386,12 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
                 "right" => (canvasWidth - (bbox.X + bbox.Width), 0.0),
                 "top" => (0.0, -bbox.Y),
                 "bottom" => (0.0, canvasHeight - (bbox.Y + bbox.Height)),
-                _ => (0.0, 0.0)
+                _ => throw new ArgumentException("Unsupported alignment.")
             };
 
-            var moved = element.WithOffset(dx, dy);
-            editorState.Document = doc.ReplaceElement(moved);
-            doc = editorState.Document;
+            doc = DocumentEdits.Move(doc, [id], dx, dy, requireAll: true);
         }
 
-        editorState.NotifyStateChanged();
+        return doc;
     }
 }

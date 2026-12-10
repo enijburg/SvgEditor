@@ -1,5 +1,4 @@
 @using SvgEditor.Web.Features.Canvas.Models
-@using SvgEditor.Web.Features.History.PushHistory
 @using SvgEditor.Web.Features.Styling.UpdateStyle
 @using SvgEditor.Web.Shared.Mediator
 @implements IDisposable
@@ -66,7 +65,6 @@
         if (string.IsNullOrEmpty(color) || EditorState.SelectedElementIds.Count == 0)
             return;
 
-        await Mediator.Send(new PushHistoryCommand("Change color"));
         await Mediator.Send(new UpdateFillColorCommand(EditorState.SelectedElementIds, color));
     }
 

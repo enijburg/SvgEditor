@@ -65,13 +65,9 @@
             if (content is null) return;
 
             var document = await Mediator.Send(new ImportSvgCommand(content));
-            EditorState.Document = document;
-            EditorState.SelectedElementId = null;
-            EditorState.SelectedElementIds.Clear();
-            HistoryStack.Clear();
+            EditorState.LoadDocument(document);
             if (SvgRenderPolicy.HasRestrictedContent(document))
                 _notice = "Some SVG content is restricted in the preview. Export may retain the original content.";
-            EditorState.NotifyStateChanged();
         }
         catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException or ArgumentException or Microsoft.JSInterop.JSException)
         {

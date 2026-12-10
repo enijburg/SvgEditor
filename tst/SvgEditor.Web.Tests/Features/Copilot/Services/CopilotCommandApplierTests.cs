@@ -1,22 +1,12 @@
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Api.Contracts;
 using SvgEditor.Web.Features.Copilot.Services;
-using SvgEditor.Web.Shared.Mediator;
 
 namespace SvgEditor.Web.Tests.Features.Copilot.Services;
 
 [TestClass]
 public sealed class CopilotCommandApplierTests
 {
-    /// <summary>
-    /// A no-op mediator that records sent requests but does nothing.
-    /// </summary>
-    private sealed class StubMediator : IMediator
-    {
-        public Task<TResponse> Send<TResponse>(IRequest<TResponse> request, CancellationToken cancellationToken = default)
-            => Task.FromResult(default(TResponse)!);
-    }
-
     [TestMethod]
     public async Task SetStroke_UpdatesMarkerColorsForArrowLine()
     {
@@ -40,7 +30,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Elements = [defs, line] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -72,7 +62,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Elements = [line] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -115,7 +105,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Elements = [defs, line1, line2] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -160,7 +150,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -191,7 +181,7 @@ public sealed class CopilotCommandApplierTests
     }
 
     [TestMethod]
-    public async Task AddArrowBetweenSelection_MissingElement_DoesNotCrash()
+    public async Task AddArrowBetweenSelection_MissingElement_RejectsTransaction()
     {
         var r1 = new SvgRect
         {
@@ -205,12 +195,12 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
-        await applier.ApplyCommandsAsync(
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => applier.ApplyCommandsAsync(
         [
             new AddArrowBetweenSelectionCommand { SourceElementId = "r1", TargetElementId = "nonexistent" }
-        ], "test arrow");
+        ], "test arrow"));
 
         // Document should be unchanged
         Assert.HasCount(1, state.Document!.Elements);
@@ -330,7 +320,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -424,7 +414,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -582,7 +572,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [line, text] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -618,7 +608,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [arrow, text] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -651,12 +641,12 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [rect, text] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
-        await applier.ApplyCommandsAsync(
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => applier.ApplyCommandsAsync(
         [
             new PlaceTextOnLineCommand { LineElementId = "r1", TextElementId = "t1" }
-        ], "place text on rect (noop)");
+        ], "reject label on rect"));
 
         // Rect is not a line or path, so the text should not be modified
         var unchangedText = (SvgText)state.Document!.FindById("t1")!;
@@ -687,7 +677,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [line, text] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [
@@ -740,7 +730,7 @@ public sealed class CopilotCommandApplierTests
         {
             Document = new SvgDocument { Width = 800, Height = 600, Elements = [arrow, text] }
         };
-        var applier = new CopilotCommandApplier(new StubMediator(), state);
+        var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
         [

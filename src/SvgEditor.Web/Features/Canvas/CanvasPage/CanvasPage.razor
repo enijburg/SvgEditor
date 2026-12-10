@@ -5,7 +5,6 @@
 @using SvgEditor.Web.Features.Canvas.ResizeElement
 @using SvgEditor.Web.Features.Canvas.SelectElement
 @using SvgEditor.Web.Features.Canvas.UpdateElement
-@using SvgEditor.Web.Features.History.PushHistory
 @using SvgEditor.Web.Features.History.UndoRedo
 @using SvgEditor.Web.Shared.Mediator
 @using SvgEditor.Web.Shared.Storage
@@ -64,7 +63,7 @@
     private string? _restoreError;
     private ElementReference _svgRef;
     private DotNetObjectReference<CanvasPage>? _dotNetRef;
-    private bool _historyPushed;
+    private Guid? _gesture;
     private string? _dragElementId;
     private bool _canvasInitialized;
     private bool _isFencing;
@@ -84,7 +83,7 @@
             var saved = await StorageService.GetAsync<SvgDocument>(StorageKeys.ActiveDocument);
             if (saved is not null && EditorState.Document is null)
             {
-                EditorState.Document = saved;
+                EditorState.LoadDocument(saved);
             }
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or JSException or InvalidOperationException)
@@ -136,7 +135,7 @@
     [JSInvokable]
     public async Task OnElementMouseDown(string elementId, double svgX, double svgY, bool ctrlKey)
     {
-        _historyPushed = false;
+        EndGesture();
 
         await Mediator.Send(new SelectElementCommand(elementId, ctrlKey));
 
@@ -158,6 +157,8 @@
             if (EditorState.SelectedElementIds.Contains(elementId))
             {
                 _dragElementId = elementId;
+                if (EditorState.Document is not null)
+                    _gesture = EditorState.BeginGesture();
             }
             else
             {
@@ -169,7 +170,7 @@
     [JSInvokable]
     public async Task OnCanvasMouseDown(double svgX, double svgY, bool ctrlKey)
     {
-        _historyPushed = false;
+        EndGesture();
         _dragElementId = null;
 
         if (!ctrlKey)
@@ -200,22 +201,17 @@
             return;
         }
 
-        if (_dragElementId is null) return;
-
-        // Push history snapshot once, before the first move
-        if (!_historyPushed)
-        {
-            _historyPushed = true;
-            await Mediator.Send(new PushHistoryCommand("Move element"));
-        }
+        if (_dragElementId is null || _gesture is not { } gesture ||
+            !EditorState.IsGestureCurrent(gesture) || (dx == 0 && dy == 0))
+            return;
 
         if (EditorState.SelectedElementIds.Count > 1)
         {
-            await Mediator.Send(new UpdateMultipleElementsCommand(EditorState.SelectedElementIds, dx, dy));
+            await Mediator.Send(new UpdateMultipleElementsCommand(EditorState.SelectedElementIds, dx, dy, gesture));
         }
         else
         {
-            await Mediator.Send(new UpdateElementCommand(_dragElementId, dx, dy));
+            await Mediator.Send(new UpdateElementCommand(_dragElementId, dx, dy, gesture));
         }
     }
 
@@ -228,7 +224,7 @@
             await Mediator.Send(new FenceSelectCommand(new BoundingBox(x, y, w, h)));
         }
 
-        _historyPushed = false;
+        EndGesture();
         _dragElementId = null;
         _isFencing = false;
         _fenceRect = null;
@@ -237,22 +233,21 @@
     [JSInvokable]
     public Task OnResizeHandleMouseDown(string handle, double svgX, double svgY)
     {
-        _historyPushed = false;
+        EndGesture();
         _resizeHandle = handle;
         _resizeOriginalBounds = GetSelectionBoundingBox();
+        if (_resizeOriginalBounds is not null && EditorState.Document is not null)
+            _gesture = EditorState.BeginGesture();
         return Task.CompletedTask;
     }
 
     [JSInvokable]
     public async Task OnResizeMouseMove(double dx, double dy, double svgX, double svgY)
     {
-        if (_resizeHandle is null || _resizeOriginalBounds is null) return;
-
-        if (!_historyPushed)
-        {
-            _historyPushed = true;
-            await Mediator.Send(new PushHistoryCommand("Resize"));
-        }
+        if (_resizeHandle is null || _resizeOriginalBounds is null ||
+            _gesture is not { } gesture || !EditorState.IsGestureCurrent(gesture) ||
+            (dx == 0 && dy == 0))
+            return;
 
         var ob = _resizeOriginalBounds;
         var newX = ob.X;
@@ -283,18 +278,18 @@
         if (newH < 1) newH = 1;
 
         var updatedBounds = new BoundingBox(newX, newY, newW, newH);
-        _resizeOriginalBounds = updatedBounds;
-
         await Mediator.Send(new ResizeElementCommand(
             EditorState.SelectedElementIds,
             ob,
-            updatedBounds));
+            updatedBounds,
+            gesture));
+        _resizeOriginalBounds = updatedBounds;
     }
 
     [JSInvokable]
     public Task OnResizeMouseUp()
     {
-        _historyPushed = false;
+        EndGesture();
         _resizeHandle = null;
         _resizeOriginalBounds = null;
         return Task.CompletedTask;
@@ -335,7 +330,6 @@
             case "delete":
                 if (EditorState.SelectedElementIds.Count > 0)
                 {
-                    await Mediator.Send(new PushHistoryCommand("Delete element"));
                     await Mediator.Send(new DeleteElementCommand(EditorState.SelectedElementIds));
                 }
                 break;
@@ -358,7 +352,6 @@
     {
         if (EditorState.SelectedElementIds.Count == 0) return;
 
-        await Mediator.Send(new PushHistoryCommand("Move element"));
         if (EditorState.SelectedElementIds.Count > 1)
         {
             await Mediator.Send(new UpdateMultipleElementsCommand(EditorState.SelectedElementIds, dx, dy));
@@ -369,8 +362,16 @@
         }
     }
 
+    private void EndGesture()
+    {
+        if (_gesture is { } gesture)
+            EditorState.EndGesture(gesture);
+        _gesture = null;
+    }
+
     public async ValueTask DisposeAsync()
     {
+        EndGesture();
         EditorState.OnStateChanged -= OnEditorStateChanged;
         await JSRuntime.InvokeVoidAsync("svgEditorCanvas.dispose");
         _dotNetRef?.Dispose();
