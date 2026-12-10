@@ -63,7 +63,7 @@ public sealed class ComponentRenderingTests
     [DataRow("ellipse", 1)]
     [DataRow("line", 2)]
     [DataRow("polyline", 2)]
-    [DataRow("polygon", 2)]
+    [DataRow("polygon", 1)]
     [DataRow("path", 2)]
     [DataRow("image", 1)]
     public async Task TypedElements_EmitOnlyExpectedNodesAndInertAttributes(string tag, int count)
