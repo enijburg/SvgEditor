@@ -11,9 +11,12 @@ public sealed class BrowserStorageServiceTests
         public string? InvokedIdentifier { get; private set; }
 
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            InvokeAsync<TValue>(identifier, CancellationToken.None, args);
+            Fail<TValue>(identifier);
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
+            Fail<TValue>(identifier);
+
+        private ValueTask<TValue> Fail<TValue>(string identifier)
         {
             InvokedIdentifier = identifier;
             return ValueTask.FromException<TValue>(failure);
