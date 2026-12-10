@@ -40,6 +40,28 @@ diagnostics are for prioritization, not a second coverage calculation.
 No new production dependency, altered coverage filter, skipped browser
 scenario, or reduced target is introduced by this workstream. The initial
 native component tests use the shared ASP.NET Core framework only in the
-test project. The first coverage change remains unmeasured until the
-operator runs local validation. Live Aspire/CLI and reviewed committed
+test project. The first coverage increment is measured in the local acceptance evidence below. Live Aspire/CLI and reviewed committed
 dependency locks remain separate gates.
+
+## Increment 1 — local acceptance
+
+Revision bb8c72cdba7da7772ee48e7bbe542bca59f7cb45; Windows validation
+session 20261210-204639872; Release; elapsed 78.88 s; SDK 11.0.101.
+All 15 phases passed, with 449 Web/Core/Application, 93 API/Contracts,
+and 18 Chromium cases (560 total; zero failures or skips).
+
+| Assembly | Line % | Branch % | Line delta (pp) | Branch delta (pp) |
+|---|---:|---:|---:|---:|
+| Core | 94.17 | 83.12 | +2.63 | +3.44 |
+| Application | 92.60 | 83.11 | 0.00 | 0.00 |
+| Web | 41.89 | 40.22 | +15.86 | +15.40 |
+| API | 83.47 | 64.81 | 0.00 | 0.00 |
+| Contracts | 95.10 | 93.01 | 0.00 | 0.00 |
+
+The coverage phase passed with the diagnostic export integrated. The
+operator-provided summary establishes the module rates; the actual
+coverage-diagnostics.zip for this revision has not yet been received for
+file/method analysis. Use that exact session's attachments for subsequent
+coverage changes rather than relying on a stale report. Only Contracts
+meets both thresholds; the enforced 95/90 gate remains outstanding.
+CI remains disabled.
