@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -47,6 +48,7 @@ public sealed class SvgDocument : IJsonOnDeserialized
         try
         {
             ValidateIdentity();
+            ConnectorGraph.Refresh(this);
         }
         catch (InvalidOperationException exception)
         {

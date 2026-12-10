@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using SvgEditor.Web.Features.History.Models;
 
 namespace SvgEditor.Web.Features.Canvas.Models;
@@ -37,7 +38,10 @@ public sealed class EditorState
     {
         EnsureNotEditing();
         document?.ValidateIdentity();
-        _document = document?.DeepClone();
+        var snapshot = document?.DeepClone();
+        if (snapshot is not null)
+            ConnectorGraph.Refresh(snapshot);
+        _document = snapshot;
         DocumentId = Guid.NewGuid().ToString();
         Revision++;
         History.Clear();
@@ -84,6 +88,8 @@ public sealed class EditorState
             var updated = edit(original.DeepClone());
             cancellationToken.ThrowIfCancellationRequested();
             updated.ValidateIdentity();
+            ConnectorGraph.Refresh(updated, original);
+            cancellationToken.ThrowIfCancellationRequested();
             if (original.ContentEquals(updated))
                 return false;
 

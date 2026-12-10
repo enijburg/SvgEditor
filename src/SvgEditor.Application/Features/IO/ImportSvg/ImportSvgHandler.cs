@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using System.Globalization;
 using System.Xml.Linq;
 using SvgEditor.Web.Features.Canvas.Models;
@@ -43,6 +44,7 @@ public sealed class ImportSvgHandler : IRequestHandler<ImportSvgCommand, SvgDocu
         };
 
         document.ValidateIdentity();
+        ConnectorGraph.Refresh(document);
         return Task.FromResult(document);
     }
 

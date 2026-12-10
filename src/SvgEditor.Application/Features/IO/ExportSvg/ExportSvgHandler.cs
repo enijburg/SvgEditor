@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using System.Globalization;
 using System.Text;
 using System.Xml;
@@ -14,8 +15,9 @@ public sealed class ExportSvgHandler : IRequestHandler<ExportSvgCommand, string>
 
     public Task<string> Handle(ExportSvgCommand request, CancellationToken cancellationToken = default)
     {
-        var doc = request.Document;
-        doc.ValidateIdentity();
+        request.Document.ValidateIdentity();
+        var doc = request.Document.DeepClone();
+        ConnectorGraph.Refresh(doc);
         cancellationToken.ThrowIfCancellationRequested();
 
         var root = new XElement(SvgNs + "svg");

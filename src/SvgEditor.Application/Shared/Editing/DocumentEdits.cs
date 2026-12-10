@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 
@@ -26,7 +27,8 @@ internal static class DocumentEdits
         foreach (var id in SvgGeometry.TopLevelSelection(document, ids))
         {
             var element = RequireElement(document, id);
-            document = document.ReplaceElement(SvgGeometry.MoveInDocument(document, element, dx, dy));
+            if (!ConnectorMetadata.IsDerived(element))
+                document = document.ReplaceElement(SvgGeometry.MoveInDocument(document, element, dx, dy));
         }
 
         return document;

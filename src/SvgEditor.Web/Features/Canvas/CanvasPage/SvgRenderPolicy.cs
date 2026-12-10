@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using SvgEditor.Core.Geometry;
 using System.Text.RegularExpressions;
 using System.Xml;
@@ -195,6 +196,7 @@ public static partial class SvgRenderPolicy
 
     private static bool HasFilteredAttributes(Dictionary<string, string> source, Dictionary<string, object> target) =>
         source.Keys.Any(key => key is not ("data-element-id" or "data-line-id") &&
+            !ConnectorMetadata.IsMetadataAttribute(key) &&
             !SvgXmlNames.IsNamespaceDeclaration(key) &&
             (key == SvgXmlNames.XLinkHref
                 ? source.ContainsKey("href") || !target.ContainsKey("href")

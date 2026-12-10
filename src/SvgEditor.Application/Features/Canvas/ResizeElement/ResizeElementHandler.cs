@@ -1,3 +1,4 @@
+using SvgEditor.Core.Connectors;
 using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
@@ -25,7 +26,7 @@ public sealed class ResizeElementHandler(EditorState editorState) : IRequestHand
         foreach (var elementId in selectedIds)
         {
             var element = doc.FindById(elementId);
-            if (element is null) continue;
+            if (element is null || ConnectorMetadata.IsDerived(element)) continue;
 
             var resized = SvgGeometry.ResizeInDocument(doc, element, request.OriginalBounds, request.UpdatedBounds);
             doc = doc.ReplaceElement(resized);
