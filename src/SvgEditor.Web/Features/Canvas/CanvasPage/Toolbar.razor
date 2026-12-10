@@ -1,3 +1,4 @@
+@using SvgEditor.Web.Features.Canvas.NewDocument
 @using SvgEditor.Web.Features.Canvas.Models
 @using SvgEditor.Web.Features.IO.ImportSvg
 @using SvgEditor.Web.Features.IO.ExportSvg
@@ -13,6 +14,7 @@
 
 <div class="toolbar" aria-busy="@(_isOpening ? "true" : "false")">
     <div class="toolbar-group">
+        <button class="tool-btn tool-btn-muted" @onclick="ShowNewDocument" disabled="@_isOpening" title="New SVG document">New</button>
         <button class="tool-btn tool-btn-primary" @onclick="OpenFile" disabled="@_isOpening" title="Open SVG file">
             <span class="tool-icon" aria-hidden="true">📂</span>
             <span>Open</span>
@@ -37,6 +39,20 @@
     </div>
 
     <StylePanel />
+    <button class="tool-btn tool-btn-muted" @onclick="ToggleInspector" disabled="@(EditorState.Document is null)" aria-expanded="@InspectorOpen.ToString().ToLowerInvariant()">Layers &amp; style</button>
+    @if (_creatingDocument)
+    {
+        <div class="toolbar-group" role="group" aria-label="New document">
+            <label>Width <input type="number" aria-label="Canvas width" min="1" max="100000" @bind="_newWidth" style="width: 6rem" /></label>
+            <label>Height <input type="number" aria-label="Canvas height" min="1" max="100000" @bind="_newHeight" style="width: 6rem" /></label>
+            <button type="button" class="tool-btn tool-btn-primary" @onclick="CreateDocument">Create blank document</button>
+            <button type="button" class="tool-btn tool-btn-muted" @onclick="CancelNewDocument">Cancel</button>
+            @if (EditorState.Document is not null)
+            {
+                <small class="text-warning">Replaces the current document and history.</small>
+            }
+        </div>
+    }
     @if (_notice is not null)
     {
         <span role="alert" class="text-warning">@_notice</span>
@@ -46,6 +62,31 @@
 @code {
     private string? _notice;
     private bool _isOpening;
+    private bool _creatingDocument;
+    private double _newWidth = 800;
+    private double _newHeight = 600;
+
+    [Parameter] public bool InspectorOpen { get; set; }
+    [Parameter] public EventCallback<bool> InspectorOpenChanged { get; set; }
+
+    private Task ToggleInspector() => InspectorOpenChanged.InvokeAsync(!InspectorOpen);
+    private void ShowNewDocument() => _creatingDocument = true;
+    private void CancelNewDocument() => _creatingDocument = false;
+
+    private async Task CreateDocument()
+    {
+        try
+        {
+            await Mediator.Send(new NewDocumentCommand(_newWidth, _newHeight));
+            _creatingDocument = false;
+            _notice = null;
+            await InspectorOpenChanged.InvokeAsync(true);
+        }
+        catch (ArgumentException exception)
+        {
+            _notice = exception.Message;
+        }
+    }
 
     protected override void OnInitialized()
     {

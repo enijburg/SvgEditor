@@ -17,10 +17,21 @@ internal static class DocumentStyleEdits
     {
         if (!double.IsFinite(width) || width < 0)
             throw new ArgumentException("Stroke width must be finite and non-negative.");
-        return SetColor(document, [id], color, width);
+        return SetColor(document, [id], color, width, forceStroke: true);
     }
 
-    private static SvgDocument SetColor(SvgDocument document, IReadOnlyCollection<string> ids, string color, double? strokeWidth)
+    public static SvgDocument SetStrokeColor(SvgDocument document, IReadOnlyCollection<string> ids, string color) =>
+        SetColor(document, ids, color, strokeWidth: null, forceStroke: true);
+
+    internal static void RequirePresentationAttribute(SvgElement element, string property)
+    {
+        if (element.Attributes.GetValueOrDefault("style", "").Split(';')
+            .Any(part => string.Equals(part.Split(':', 2)[0].Trim(), property, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException($"'{property}' is controlled by imported inline CSS.");
+    }
+
+    private static SvgDocument SetColor(SvgDocument document, IReadOnlyCollection<string> ids, string color,
+        double? strokeWidth, bool forceStroke = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(color);
         var selected = ids.Distinct(StringComparer.Ordinal)
@@ -29,7 +40,10 @@ internal static class DocumentStyleEdits
 
         foreach (var element in selected)
         {
-            var attribute = strokeWidth.HasValue ? "stroke" : element.GetForegroundColorAttribute();
+            var attribute = forceStroke ? "stroke" : element.GetForegroundColorAttribute();
+            RequirePresentationAttribute(element, attribute);
+            if (strokeWidth.HasValue)
+                RequirePresentationAttribute(element, "stroke-width");
             element.Attributes[attribute] = color;
             if (strokeWidth.HasValue)
                 element.Attributes["stroke-width"] = strokeWidth.Value.ToString(CultureInfo.InvariantCulture);

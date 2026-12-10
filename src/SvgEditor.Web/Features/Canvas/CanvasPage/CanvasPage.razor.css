@@ -45,3 +45,28 @@
     color: #94a3b8;
     text-align: center;
 }
+
+.canvas-workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.canvas-workspace.with-inspector {
+    grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.canvas-area {
+    min-height: 0;
+    min-width: 0;
+}
+
+@media (max-width: 900px) {
+    .canvas-workspace.with-inspector {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(160px, 1fr) minmax(120px, 0.75fr);
+        overflow: auto;
+    }
+}

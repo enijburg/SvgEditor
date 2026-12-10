@@ -14,9 +14,15 @@
                value="@GetCurrentFillColor()"
                @onchange="OnFillColorChanged" />
     </label>
+    @if (_error is not null)
+    {
+        <span class="text-warning" role="status">@_error</span>
+    }
 }
 
 @code {
+    private string? _error;
+
     protected override void OnInitialized()
     {
         EditorState.OnStateChanged += OnStateChanged;
@@ -65,7 +71,15 @@
         if (string.IsNullOrEmpty(color) || EditorState.SelectedElementIds.Count == 0)
             return;
 
-        await Mediator.Send(new UpdateFillColorCommand(EditorState.SelectedElementIds, color));
+        try
+        {
+            await Mediator.Send(new UpdateFillColorCommand(EditorState.SelectedElementIds, color));
+            _error = null;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or System.Xml.XmlException)
+        {
+            _error = exception.Message;
+        }
     }
 
     public void Dispose()

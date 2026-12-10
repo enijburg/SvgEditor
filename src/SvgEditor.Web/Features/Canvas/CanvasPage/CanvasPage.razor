@@ -18,7 +18,8 @@
 @inject IJSRuntime JSRuntime
 
 <div class="canvas-page">
-    <Toolbar />
+    <Toolbar @bind-InspectorOpen="_inspectorOpen" />
+    <div class="canvas-workspace @(_inspectorOpen && EditorState.Document is not null ? "with-inspector" : "")">
     <div class="canvas-area">
         @if (_canvasError is not null)
         {
@@ -61,14 +62,20 @@
         {
             <div class="empty-state">
                 <p>No SVG document loaded.</p>
-                <p>Click <strong>Open</strong> to import an SVG file.</p>
+                <p>Click <strong>Open</strong> to import an SVG file, or <strong>New</strong> to create one.</p>
             </div>
         }
+    </div>
+    @if (_inspectorOpen && EditorState.Document is not null)
+    {
+        <SvgEditor.Web.Features.Layers.LayersPanel.LayersPanel />
+    }
     </div>
     <SvgEditor.Web.Features.Copilot.CopilotPanel.CopilotPanel />
 </div>
 
 @code {
+    private bool _inspectorOpen;
     private string? _restoreError;
     private string? _canvasError;
     private ElementReference _svgRef;

@@ -1,0 +1,279 @@
+@using System.Globalization
+@using SvgEditor.Core.Connectors
+@using SvgEditor.Core.Layers
+@using SvgEditor.Web.Features.Canvas.AddElement
+@using SvgEditor.Web.Features.Canvas.DeleteElement
+@using SvgEditor.Web.Features.Canvas.ReorderElements
+@using SvgEditor.Web.Features.Canvas.RotateElements
+@using SvgEditor.Web.Features.Canvas.SelectElement
+@using SvgEditor.Web.Features.Connectors.CreateConnector
+@using SvgEditor.Web.Features.Connectors.BindConnectorLabel
+@using SvgEditor.Web.Features.Connectors.DetachConnectorLabel
+@using SvgEditor.Web.Features.Layers.CreateLayer
+@using SvgEditor.Web.Features.Layers.UpdateLayer
+@using SvgEditor.Web.Features.Styling.UpdatePresentation
+@implements IDisposable
+@inject EditorState EditorState
+@inject IMediator Mediator
+
+<aside class="inspector" aria-label="Layers and style">
+    <section>
+        <h2>Insert</h2>
+        <label for="shape-kind">Shape</label>
+        <select id="shape-kind" @bind="_kind">
+            @foreach (var kind in Enum.GetValues<ElementKind>())
+            {
+                <option value="@kind">@kind</option>
+            }
+        </select>
+        @if (_kind == ElementKind.Text)
+        {
+            <label for="new-text">Text</label>
+            <input id="new-text" maxlength="4096" @bind="_newText" />
+        }
+        <label for="target-layer">Insert into</label>
+        <select id="target-layer" @bind="_targetLayer">
+            <option value="">Document</option>
+            @foreach (var layer in Rows.Where(row => LayerPolicy.IsLayer(row.Element) && CanEdit(row.Element)))
+            {
+                <option value="@layer.Element.Id">@LayerPolicy.Name(layer.Element)</option>
+            }
+        </select>
+        <button type="button" @onclick="AddShape">Add shape</button>
+        <div class="action-row">
+            <button type="button" disabled="@(!CanConnect)" @onclick="Connect">Connect selection</button>
+            <button type="button" disabled="@(!CanBindLabel)" @onclick="BindLabel">Bind label</button>
+            <button type="button" disabled="@(Single is not SvgText || !ConnectorMetadata.IsManagedLabel(Single))" @onclick="DetachLabel">Detach label</button>
+        </div>
+    </section>
+    <section>
+        <h2>Layers</h2>
+        <label for="layer-name">Layer name</label>
+        <input id="layer-name" maxlength="80" @bind="_layerName" />
+        <div class="action-row">
+            <button type="button" @onclick="() => AddLayer(false)">New layer</button>
+            <button type="button" disabled="@(!HasSelection)" @onclick="() => AddLayer(true)">Layer from selection</button>
+        </div>
+        <div class="layer-list">
+            @foreach (var row in Rows)
+            {
+                var element = row.Element;
+                var layer = LayerPolicy.IsLayer(element);
+                <div @key="element.Id" class="layer-row @(EditorState.SelectedElementIds.Contains(element.Id) ? "selected" : "")"
+                     data-layer-row="@element.Id" style="padding-left: @(row.Depth * 12)px">
+                    <button class="element-select" type="button" disabled="@(!CanEdit(element))"
+                            aria-pressed="@EditorState.SelectedElementIds.Contains(element.Id).ToString().ToLowerInvariant()"
+                            @onclick="args => Select(element.Id, args.CtrlKey || args.MetaKey)"
+                            title="@element.Id">@DisplayName(element)</button>
+                    @if (layer)
+                    {
+                        <div class="layer-actions">
+                            <button type="button" disabled="@(!CanConfigure(element))"
+                                    @onclick="() => UpdateLayer(new UpdateLayerCommand(element.Id, Visible: LayerPolicy.IsHidden(element)))">@(LayerPolicy.IsHidden(element) ? "Show" : "Hide")</button>
+                            <button type="button" disabled="@(!CanConfigure(element))"
+                                    @onclick="() => UpdateLayer(new UpdateLayerCommand(element.Id, Locked: !LayerPolicy.IsLocked(element)))">@(LayerPolicy.IsLocked(element) ? "Unlock" : "Lock")</button>
+                            <button type="button" disabled="@(!CanConfigure(element))"
+                                    @onclick="() => UpdateLayer(new UpdateLayerCommand(element.Id, Name: _layerName))">Rename</button>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        <small>Topmost items first. Ctrl-click to select multiple elements.</small>
+        <div class="action-row">
+            <button type="button" disabled="@(!HasSelection)" @onclick="() => Reorder(StackDirection.Front)">Front</button>
+            <button type="button" disabled="@(!HasSelection)" @onclick="() => Reorder(StackDirection.Forward)">Raise</button>
+            <button type="button" disabled="@(!HasSelection)" @onclick="() => Reorder(StackDirection.Backward)">Lower</button>
+            <button type="button" disabled="@(!HasSelection)" @onclick="() => Reorder(StackDirection.Back)">Back</button>
+            <button type="button" disabled="@(!HasSelection)" @onclick="Delete">Delete selection</button>
+        </div>
+    </section>
+    @if (HasSelection)
+    {
+        <section>
+            <h2>Transform</h2>
+            <label for="rotation-degrees">Rotation delta (degrees)</label>
+            <input id="rotation-degrees" type="number" @bind="_rotation" />
+            <button type="button" @onclick="Rotate">Rotate selection</button>
+        </section>
+        <section>
+            <h2>Appearance</h2>
+            <label>Stroke color
+                <input type="color" aria-label="Stroke color" value="@StrokeColor" @onchange="args => Set(PresentationProperty.StrokeColor, args)" />
+            </label>
+            <button type="button" @onclick='() => Change(PresentationProperty.StrokeColor, "none")'>No stroke</button>
+            <label>Stroke width
+                <input type="number" aria-label="Stroke width" min="0" max="1000" step="0.5" value="@Value("stroke-width", "1")"
+                       @onchange="args => Set(PresentationProperty.StrokeWidth, args)" />
+            </label>
+            <label>Opacity
+                <input type="number" aria-label="Opacity" min="0" max="1" step="0.05" value="@Value("opacity", "1")"
+                       @onchange="args => Set(PresentationProperty.Opacity, args)" />
+            </label>
+            <label>Fill opacity
+                <input type="number" aria-label="Fill opacity" min="0" max="1" step="0.05" value="@Value("fill-opacity", "1")"
+                       @onchange="args => Set(PresentationProperty.FillOpacity, args)" />
+            </label>
+            <label>Stroke opacity
+                <input type="number" aria-label="Stroke opacity" min="0" max="1" step="0.05" value="@Value("stroke-opacity", "1")"
+                       @onchange="args => Set(PresentationProperty.StrokeOpacity, args)" />
+            </label>
+            @if (Selected.All(element => element is SvgText))
+            {
+                <label>Font size
+                    <input type="number" aria-label="Font size" min="1" max="1000" value="@Value("font-size", "16")"
+                           @onchange="args => Set(PresentationProperty.FontSize, args)" />
+                </label>
+                <label>Font family
+                    <select aria-label="Font family" value="@Value("font-family", "sans-serif")" @onchange="args => Set(PresentationProperty.FontFamily, args)">
+                        @foreach (var family in FontFamilies)
+                        {
+                            <option value="@family">@family</option>
+                        }
+                    </select>
+                </label>
+                <label>Font weight
+                    <select aria-label="Font weight" value="@Value("font-weight", "normal")" @onchange="args => Set(PresentationProperty.FontWeight, args)">
+                        <option value="normal">Normal</option><option value="bold">Bold</option>
+                    </select>
+                </label>
+                <label>Text anchor
+                    <select aria-label="Text anchor" disabled="@Selected.Any(ConnectorMetadata.IsManagedLabel)"
+                            value="@Value("text-anchor", "start")" @onchange="args => Set(PresentationProperty.TextAnchor, args)">
+                        <option value="start">Start</option><option value="middle">Middle</option><option value="end">End</option>
+                    </select>
+                </label>
+                @if (Single is SvgText text)
+                {
+                    <label>Text content
+                        <textarea aria-label="Text content" maxlength="4096" @onchange="args => Set(PresentationProperty.TextContent, args)">@text.Content</textarea>
+                    </label>
+                }
+            }
+        </section>
+    }
+    @if (_error is not null)
+    {
+        <p class="inspector-error" role="alert">@_error</p>
+    }
+</aside>
+
+@code {
+    private static readonly string[] FontFamilies = ["sans-serif", "serif", "monospace", "Arial", "Verdana", "Georgia", "Courier New"];
+    private ElementKind _kind;
+    private string _newText = "Text";
+    private string _layerName = "Layer";
+    private string _targetLayer = "";
+    private double _rotation = 90;
+    private string? _error;
+    private string? _documentId;
+
+    private sealed record LayerRow(SvgElement Element, int Depth);
+    private List<LayerRow> Rows => EditorState.Document is { } document ? Flatten(document.Elements, 0).ToList() : [];
+    private List<SvgElement> Selected => EditorState.Document is { } document
+        ? EditorState.SelectedElementIds.Select(document.FindById).OfType<SvgElement>().ToList() : [];
+    private SvgElement? Single => Selected.Count == 1 ? Selected[0] : null;
+    private bool HasSelection => Selected.Count > 0;
+    private bool CanConnect => Selected.Count == 2 && Selected.All(element => !ConnectorMetadata.IsDerived(element) &&
+        element is not (SvgUnknown or SvgComment));
+    private bool CanBindLabel => Selected.Count == 2 && Selected.Count(ConnectorMetadata.IsConnector) == 1 &&
+        Selected.Count(element => element is SvgText) == 1;
+
+    private static IEnumerable<LayerRow> Flatten(List<SvgElement> elements, int depth)
+    {
+        for (var index = elements.Count - 1; index >= 0; index--)
+        {
+            var element = elements[index];
+            if (!LayerPolicy.IsOrderable(element)) continue;
+            yield return new LayerRow(element, depth);
+            if (element is SvgGroup group)
+                foreach (var row in Flatten(group.Children, depth + 1))
+                    yield return row;
+        }
+    }
+
+    private static string DisplayName(SvgElement element) => LayerPolicy.IsLayer(element)
+        ? LayerPolicy.Name(element)
+        : element is SvgText text ? "Text: " + (text.Content.Length > 30 ? text.Content[..30] + "…" : text.Content)
+        : ConnectorMetadata.IsConnector(element) ? "Connector"
+        : element.Attributes.GetValueOrDefault("id") ?? element.Tag;
+
+    private bool CanEdit(SvgElement element) => EditorState.Document is { } doc && LayerPolicy.CanEdit(doc, element.Id);
+    private bool CanConfigure(SvgElement element) => EditorState.Document is { } doc && LayerPolicy.CanConfigure(doc, element.Id);
+    private string Value(string key, string fallback) => Selected.FirstOrDefault()?.Attributes.GetValueOrDefault(key, fallback) ?? fallback;
+    private string StrokeColor
+    {
+        get
+        {
+            var value = Value("stroke", "#000000");
+            return value.Length == 7 && value[0] == '#' && value[1..].All(char.IsAsciiHexDigit) ? value : "#000000";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        _documentId = EditorState.DocumentId;
+        EditorState.OnStateChanged += OnStateChanged;
+    }
+
+    private void OnStateChanged()
+    {
+        if (_documentId != EditorState.DocumentId ||
+            EditorState.Document is not { } doc || (_targetLayer.Length > 0 && !LayerPolicy.CanEdit(doc, _targetLayer)))
+            _targetLayer = "";
+        _documentId = EditorState.DocumentId;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private Task Execute(Func<Task> action) => ExecuteAsync(action);
+
+    private async Task ExecuteAsync(Func<Task> action)
+    {
+        _error = null;
+        try { await action(); }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or FormatException or System.Xml.XmlException)
+        {
+            _error = exception.Message;
+        }
+    }
+
+    private Task Select(string id, bool multiple) => Execute(() => Mediator.Send(new SelectElementCommand(id, multiple)));
+    private Task AddShape() => Execute(async () =>
+    {
+        var id = await Mediator.Send(new AddElementCommand(_kind, LayerId: _targetLayer.Length == 0 ? null : _targetLayer, Text: _newText));
+        await Mediator.Send(new SelectElementCommand(id));
+    });
+    private Task AddLayer(bool fromSelection) => Execute(async () =>
+    {
+        var id = await Mediator.Send(new CreateLayerCommand(_layerName, fromSelection ? EditorState.SelectedElementIds.ToArray() : null));
+        _targetLayer = id;
+        await Mediator.Send(new SelectElementCommand(id));
+    });
+    private Task UpdateLayer(UpdateLayerCommand command) => Execute(() => Mediator.Send(command));
+    private Task Reorder(StackDirection direction) => Execute(() => Mediator.Send(new ReorderElementsCommand(EditorState.SelectedElementIds.ToArray(), direction)));
+    private Task Rotate() => Execute(() => Mediator.Send(new RotateElementsCommand(EditorState.SelectedElementIds.ToArray(), _rotation)));
+    private Task Delete() => Execute(() => Mediator.Send(new DeleteElementCommand(EditorState.SelectedElementIds.ToArray())));
+    private Task Change(PresentationProperty property, string value) =>
+        Execute(() => Mediator.Send(new UpdatePresentationCommand(EditorState.SelectedElementIds.ToArray(), property, value)));
+    private Task Set(PresentationProperty property, ChangeEventArgs args) =>
+        Change(property, Convert.ToString(args.Value, CultureInfo.InvariantCulture) ?? "");
+
+    private Task Connect() => Execute(async () =>
+    {
+        var elements = Selected;
+        if (!CanConnect) return;
+        var id = await Mediator.Send(new CreateConnectorCommand(new ConnectorDefinition(elements[0].Id, elements[1].Id)));
+        await Mediator.Send(new SelectElementCommand(id));
+    });
+    private Task BindLabel() => Execute(() =>
+    {
+        var elements = Selected;
+        if (!CanBindLabel) return Task.CompletedTask;
+        return Mediator.Send(new BindConnectorLabelCommand(elements.Single(element => element is SvgText).Id,
+            new ConnectorLabelBinding(elements.Single(ConnectorMetadata.IsConnector).Id)));
+    });
+    private Task DetachLabel() => Execute(() => Single is SvgText text
+        ? Mediator.Send(new DetachConnectorLabelCommand(text.Id)) : Task.CompletedTask);
+
+    public void Dispose() => EditorState.OnStateChanged -= OnStateChanged;
+}
