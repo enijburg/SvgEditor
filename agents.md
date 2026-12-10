@@ -239,3 +239,13 @@ derived by ConnectorGraph. Use typed presentation properties rather than an
 arbitrary attribute editor. New document is an explicit load, not an ordinary
 undoable edit. Preserve layer metadata through SVG/JSON and do not render it
 as untrusted DOM attributes.
+
+## Coverage hardening
+
+Use the revision-bound coverage diagnostics from a passing local validation
+session to identify missing behavior. Keep the 95/90 targets unchanged.
+Never add exclusions or meaningless calls just to inflate coverage. Native
+static component rendering tests supplement but do not replace Playwright.
+Live Copilot session lifecycle coverage requires a deterministic transport
+seam; do not require real credentials or weaken permission checks in unit tests.
+CI is owner-disabled; use local validation evidence.

@@ -75,3 +75,18 @@ position them. Ctrl-click in the layer list for multiple selection. Layer
 metadata persists in SVG and browser storage; hiding uses SVG display and
 locking prevents ordinary editing of the layer and its descendants. See
 [ADR-017](docs/adr/ADR-017-editor-capabilities.md) for precise limitations.
+
+## Coverage hardening
+
+Each validation session now includes `coverage-diagnostics.zip`, containing
+both original Cobertura attachments, revision and session identity, SHA-256
+hashes, and file/class/method-level gaps in JSON and plain text. Reconstruct
+the diagnostics for an already completed validation session with:
+
+```powershell
+./scripts/Get-CoverageGaps.ps1 -ValidationDirectory artifacts/validation/<session>
+```
+
+The original package rates remain authoritative; source-mapped generated
+classes can overlap on individual source lines. Do not treat diagnostic
+class/method sums as a new coverage rate. Browser acceptance is separate.

@@ -212,3 +212,16 @@ tests, packages, scripts or workflow configuration. Preserve feature branches.
   the legacy pivot behavior separately with geometry and browser evidence;
   do not merge the obsolete handler over the transaction/geometry boundaries.
   No historical branch or pull request is removed or closed by consolidation.
+
+## Main verification and coverage hardening
+
+Consolidated main revision 7364ec714b74426329d9c33b217c51ef579c6031 passed
+local Windows session 20261210-203807707: 15/15 phases, 511/511 tests
+(400 Web, 93 API, 18 Chromium), 84.01 s. Coverage is unchanged from the
+editor-capabilities baseline; only Contracts meets both thresholds.
+CI remains disabled. Branch feature/coverage-hardening adds revision-bound
+Cobertura diagnostics and native component rendering tests. No production
+coverage exclusions, package-version changes or lowered thresholds.
+The archived earlier browser report identified Razor rendering and the real
+Copilot session runner as major gaps; current per-method evidence is required
+before claiming a coverage improvement. See docs/coverage-hardening.md.

@@ -302,6 +302,7 @@ try {
     Invoke-Phase -Name 'coverage' -Work {
         ConvertTo-Json -InputObject @($coverageResults.ToArray()) -Depth 4 |
             Set-Content -LiteralPath (Join-Path $session 'coverage-summary.json') -Encoding utf8
+        & (Join-Path $PSScriptRoot 'Get-CoverageGaps.ps1') -ValidationDirectory $session -Revision $revision
         if ($EnforceCoverage -and @($coverageResults | Where-Object { -not $_.meetsTarget }).Count -gt 0) {
             throw 'Coverage gate failed (95% line / 90% branch).'
         }
