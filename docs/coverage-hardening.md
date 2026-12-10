@@ -65,3 +65,48 @@ file/method analysis. Use that exact session's attachments for subsequent
 coverage changes rather than relying on a stale report. Only Contracts
 meets both thresholds; the enforced 95/90 gate remains outstanding.
 CI remains disabled.
+
+## Increment 2 — measured-gap-driven Core and Application tests
+
+Source evidence: coverage-diagnostics.zip, session 20261210-204639872,
+revision bb8c72cdba7da7772ee48e7bbe542bca59f7cb45. Both original Cobertura
+attachments were inspected and their SHA-256 hashes matched the manifest:
+
+- web: B5327BDD4A812D67327B0857573B3F41E9E94B1C53C90A5986DC4CCB2D4F399E
+- api: 84FD4D94CC4898B8057F1064D10FE6A18A0723222F087F1A9C2E335719BA57E8
+
+The following counts are diagnostic sums of class-level lines and branch
+outcomes. They agree with the baseline package percentages to the displayed
+precision. The additional counts assume unchanged instrumented denominators.
+
+| Assembly | Covered / measured lines | Covered / measured branches | Additional lines / branches to target |
+|---|---:|---:|---:|
+| Core | 1180 / 1253 | 847 / 1019 | 11 / 71 |
+| Application | 952 / 1028 | 703 / 845 | 25 / 58 |
+| Web | 375 / 895 | 280 / 689 | 476 / 341 |
+| API | 475 / 569 | 88 / 140 | 66 / 38 |
+| Contracts | 136 / 143 | 173 / 186 | 0 / 0 |
+
+Core priorities were ConnectorMetadata (8 missed lines, 39 missed branches),
+ConnectorRouter (8/23), SvgDocument (9/16), SvgPathGeometry (5/19),
+ConnectorGraph (4/13), and transformed primitive operations. Application
+priorities were CopilotCommandApplier (25/29), DocumentStyleEdits (10/13),
+EditorContextBuilder (8/5), ImportSvgHandler (6/23), and editing/resize/layer
+validation paths. Some defensive branches may be unreachable through valid
+public operations; do not manufacture invalid internal state merely to meet
+a metric. New tests assert public behavior, preservation of geometry and
+source metadata, rejection of malformed persisted data, transaction rollback,
+and history semantics.
+
+Added 92 Core-focused and 53 Application-focused MSTest cases. Expected
+suite totals: 594 Web/Core/Application, 93 API/Contracts, 18 Chromium
+(705 total). Production source, coverage configuration, dependencies and
+CI configuration are unchanged. The new cases have not yet been executed;
+local validation remains required. Do not claim that either module meets
+its target until measured. Archive the resulting coverage diagnostics.
+
+The largest subsequent gaps are CanvasPage.razor (183/154), CopilotPanel.razor
+(120/112), LayersPanel.razor (75/50), Toolbar.razor (55/22), and
+CopilotSessionRunner.cs (68/31). Plan native component interaction/lifecycle
+coverage and deterministic Copilot transport testing separately. The live CLI
+and live Aspire acceptance gates remain open.
