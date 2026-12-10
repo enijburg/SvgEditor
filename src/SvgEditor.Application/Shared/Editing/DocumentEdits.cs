@@ -1,3 +1,4 @@
+using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 
 namespace SvgEditor.Web.Shared.Editing;
@@ -13,11 +14,19 @@ internal static class DocumentEdits
         if (!double.IsFinite(dx) || !double.IsFinite(dy))
             throw new ArgumentException("Move offsets must be finite.");
 
-        foreach (var id in ids.Distinct(StringComparer.Ordinal))
+        if (requireAll)
         {
-            var element = requireAll ? RequireElement(document, id) : document.FindById(id);
-            if (element is not null && (dx != 0 || dy != 0))
-                document = document.ReplaceElement(element.WithOffset(dx, dy));
+            foreach (var id in ids)
+                _ = RequireElement(document, id);
+        }
+
+        if (dx == 0 && dy == 0)
+            return document;
+
+        foreach (var id in SvgGeometry.TopLevelSelection(document, ids))
+        {
+            var element = RequireElement(document, id);
+            document = document.ReplaceElement(SvgGeometry.MoveInDocument(document, element, dx, dy));
         }
 
         return document;

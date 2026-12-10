@@ -1,3 +1,4 @@
+@using SvgEditor.Core.Geometry
 @page "/"
 @using Microsoft.JSInterop
 @using SvgEditor.Web.Features.Canvas.Models
@@ -33,7 +34,7 @@
                 {
                     <SvgElementRenderer Element="element" SelectedIds="EditorState.SelectedElementIds" />
                 }
-                <SelectionDecorator Elements="GetSelectedElements()" />
+                <SelectionDecorator Elements="GetSelectedElements()" Document="EditorState.Document" />
                 @if (_fenceRect is not null)
                 {
                     <rect x="@F(_fenceRect.Value.x)"
@@ -305,7 +306,7 @@
 
         foreach (var el in elements)
         {
-            var bb = el.GetBoundingBox();
+            var bb = EditorState.Document is { } document ? SvgGeometry.Bounds(document, el.Id) : null;
             if (bb is null) continue;
             minX = Math.Min(minX, bb.X);
             minY = Math.Min(minY, bb.Y);

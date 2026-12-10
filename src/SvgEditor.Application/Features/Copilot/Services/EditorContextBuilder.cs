@@ -1,3 +1,4 @@
+using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Api.Contracts;
 
@@ -36,7 +37,7 @@ public sealed class EditorContextBuilder(EditorState editorState)
             var element = doc.FindById(id);
             if (element is not null)
             {
-                elements.Add(MapElement(element));
+                elements.Add(MapElement(doc, element));
             }
         }
 
@@ -50,9 +51,9 @@ public sealed class EditorContextBuilder(EditorState editorState)
         };
     }
 
-    private static ElementSummary MapElement(SvgElement element)
+    private static ElementSummary MapElement(SvgDocument doc, SvgElement element)
     {
-        var bbox = element.GetBoundingBox();
+        var bbox = SvgGeometry.Bounds(doc, element.Id);
         return new ElementSummary
         {
             Id = element.Id,

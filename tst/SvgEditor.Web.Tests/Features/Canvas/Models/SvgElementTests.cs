@@ -81,7 +81,7 @@ public sealed class SvgElementTests
     }
 
     [TestMethod]
-    public void SvgGroup_WithOffset_MovesAllChildren()
+    public void SvgGroup_WithOffset_ComposesGroupTransform()
     {
         var group = new SvgGroup
         {
@@ -97,8 +97,9 @@ public sealed class SvgElementTests
 
         var movedRect = (SvgRect)moved.Children[0];
         var movedCircle = (SvgCircle)moved.Children[1];
-        Assert.AreEqual(10, movedRect.X);
-        Assert.AreEqual(60, movedCircle.Cx);
+        Assert.AreEqual(0, movedRect.X);
+        Assert.AreEqual(50, movedCircle.Cx);
+        Assert.AreEqual("translate(10,10)", moved.Attributes["transform"]);
     }
 
     [TestMethod]
@@ -282,7 +283,7 @@ public sealed class SvgElementTests
     }
 
     [TestMethod]
-    public void SvgGroup_WithResize_ResizesChildren()
+    public void SvgGroup_WithResize_PreservesChildCoordinates()
     {
         var group = new SvgGroup
         {
@@ -298,7 +299,8 @@ public sealed class SvgElementTests
         var resizedRect = (SvgRect)resized.Children[0];
         Assert.AreEqual(0, resizedRect.X);
         Assert.AreEqual(0, resizedRect.Y);
-        Assert.AreEqual(100, resizedRect.Width);
-        Assert.AreEqual(100, resizedRect.Height);
+        Assert.AreEqual(50, resizedRect.Width);
+        Assert.AreEqual(50, resizedRect.Height);
+        Assert.AreEqual(new BoundingBox(0, 0, 100, 100), resized.GetBoundingBox());
     }
 }

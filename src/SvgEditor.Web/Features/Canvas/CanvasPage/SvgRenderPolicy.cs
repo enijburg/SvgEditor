@@ -1,3 +1,4 @@
+using SvgEditor.Core.Geometry;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
@@ -75,9 +76,6 @@ public static partial class SvgRenderPolicy
 
     [GeneratedRegex(@"\A(?:#[A-Fa-f0-9]{3,8}|[A-Za-z]+|(?:rgb|rgba|hsl|hsla)\([0-9.,%+\s/-]+\))\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex ColorValue();
-
-    [GeneratedRegex(@"\A\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([0-9eE+.,\s-]+\)\s*,?\s*)+\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
-    private static partial Regex TransformValue();
 
     [GeneratedRegex(@"\Adata:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}\z", RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex RasterData();
@@ -261,7 +259,7 @@ public static partial class SvgRenderPolicy
         }
 
         if (Transforms.Contains(name))
-            return TransformValue().IsMatch(value);
+            return SvgMatrix.TryParse(value, out _);
 
         // A closed set of inert SVG geometry/presentation attributes, with no CSS
         // functions, escapes, delimiters, comments, protocols, or external URLs.

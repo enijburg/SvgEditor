@@ -1,3 +1,4 @@
+using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
 
@@ -14,7 +15,7 @@ public sealed class FenceSelectHandler(EditorState editorState) : IRequestHandle
 
         var fence = request.Fence;
         var ids = new HashSet<string>();
-        CollectSelected(editorState.Document.Elements, fence, ids);
+        CollectSelected(editorState.Document.Elements, fence, ids, SvgMatrix.Identity);
 
         editorState.SelectedElementIds = ids;
         editorState.SelectedElementId = ids.Count == 1 ? ids.First() : null;
@@ -23,31 +24,30 @@ public sealed class FenceSelectHandler(EditorState editorState) : IRequestHandle
         return Task.FromResult(Unit.Value);
     }
 
-    private static void CollectSelected(List<SvgElement> elements, BoundingBox fence, HashSet<string> ids)
+    private static void CollectSelected(List<SvgElement> elements, BoundingBox fence, HashSet<string> ids, SvgMatrix parent)
     {
         foreach (var element in elements)
         {
             if (element is SvgGroup group)
             {
-                CollectSelected(group.Children, fence, ids);
+                if (SvgMatrix.TryParse(group.Attributes.GetValueOrDefault("transform"), out var local))
+                    CollectSelected(group.Children, fence, ids, parent * local);
                 continue;
             }
 
-            if (IsSelectedByFence(element, fence))
+            if (IsSelectedByFence(element, fence, parent))
             {
                 ids.Add(element.Id);
             }
         }
     }
 
-    internal static bool IsSelectedByFence(SvgElement element, BoundingBox fence)
+    internal static bool IsSelectedByFence(SvgElement element, BoundingBox fence, SvgMatrix parent)
     {
         if (element is SvgText text)
-        {
-            return ContainsPoint(fence, text.X, text.Y);
-        }
+            return SvgGeometry.TryTextAnchor(text, parent, out var point) && ContainsPoint(fence, point.X, point.Y);
 
-        var bb = element.GetBoundingBox();
+        var bb = SvgGeometry.Bounds(element, parent);
         return bb is not null && Contains(fence, bb);
     }
 

@@ -1,3 +1,4 @@
+using SvgEditor.Core.Geometry;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
 
@@ -20,62 +21,44 @@ public sealed class ResizeElementHandler(EditorState editorState) : IRequestHand
         // First pass: resize every selected element via its own WithResize.
         // For SvgText elements whose LinkedLineId matches a line being resized,
         // WithResize is a no-op; the path attribute update happens in the second pass.
-        foreach (var elementId in request.ElementIds.Distinct(StringComparer.Ordinal))
+        var selectedIds = SvgGeometry.TopLevelSelection(doc, request.ElementIds);
+        foreach (var elementId in selectedIds)
         {
             var element = doc.FindById(elementId);
             if (element is null) continue;
 
-            var resized = element.WithResize(request.OriginalBounds, request.UpdatedBounds);
+            var resized = SvgGeometry.ResizeInDocument(doc, element, request.OriginalBounds, request.UpdatedBounds);
             doc = doc.ReplaceElement(resized);
         }
 
-        // Second pass: for each resized SvgLine, find selected SvgText elements that are
-        // linked to it (via data-line-id) and update their SVG 'path' attribute so the text
-        // continues to follow the new line geometry.  Also update the rotation angle stored
-        // in the text's transform attribute so it keeps matching the (possibly changed) slope.
-        //
-        // Build maps of lineId → new path data and lineId → new angle from the
-        // (already-updated) document so we avoid redundant FindById calls.
-        Dictionary<string, string>? linePathMap = null;
-        Dictionary<string, double>? lineAngleMap = null;
-        foreach (var elementId in request.ElementIds)
+        // Keep independently selected labels linked to selected lines. Resolve their
+        // direction in the label's parent coordinate space, including group transforms.
+        var selected = selectedIds.ToHashSet(StringComparer.Ordinal);
+        foreach (var id in selectedIds)
         {
-            if (doc.FindById(elementId) is SvgLine resizedLine)
+            if (doc.FindById(id) is not SvgText { LinkedLineId: { } linkedId } text ||
+                !selected.Contains(linkedId) || doc.FindById(linkedId) is not SvgLine line)
+                continue;
+
+            if (!SvgGeometry.TryLineEndpoints(doc, line, out var start, out var end) ||
+                !SvgGeometry.TryParentTransform(doc, text.Id, out var parent) || !parent.TryInverse(out var inverse))
+                throw new InvalidOperationException("Unable to resolve linked label geometry.");
+
+            start = inverse.Apply(start);
+            end = inverse.Apply(end);
+            var angle = Math.Atan2(end.Y - start.Y, end.X - start.X) * 180.0 / Math.PI;
+            if (angle > 90) angle -= 180;
+            else if (angle < -90) angle += 180;
+
+            var attributes = new Dictionary<string, string>(text.Attributes)
             {
-                linePathMap ??= new Dictionary<string, string>(StringComparer.Ordinal);
-                linePathMap[resizedLine.Id] = resizedLine.ToPathData();
+                ["path"] = string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"M {start.X:R} {start.Y:R} L {end.X:R} {end.Y:R}")
+            };
+            if (attributes.TryGetValue("transform", out var transform) && UpdateRotationAngle(transform, angle) is { } updated)
+                attributes["transform"] = updated;
 
-                lineAngleMap ??= new Dictionary<string, double>(StringComparer.Ordinal);
-                lineAngleMap[resizedLine.Id] = Math.Atan2(resizedLine.Y2 - resizedLine.Y1, resizedLine.X2 - resizedLine.X1) * 180.0 / Math.PI;
-            }
-        }
-
-        if (linePathMap is not null)
-        {
-            foreach (var otherId in request.ElementIds)
-            {
-                if (doc.FindById(otherId) is not SvgText text)
-                    continue;
-
-                if (text.LinkedLineId is not { } linkedId || !linePathMap.TryGetValue(linkedId, out var newPathData))
-                    continue;
-
-                var updatedAttrs = new Dictionary<string, string>(text.Attributes)
-                {
-                    ["path"] = newPathData
-                };
-
-                // Keep the text's rotation angle in sync with the line's new slope.
-                if (lineAngleMap!.TryGetValue(linkedId, out var newAngle) &&
-                    updatedAttrs.TryGetValue("transform", out var existingTransform))
-                {
-                    var updated = UpdateRotationAngle(existingTransform, newAngle);
-                    if (updated is not null)
-                        updatedAttrs["transform"] = updated;
-                }
-
-                doc = doc.ReplaceElement(new SvgText { Id = text.Id, Attributes = updatedAttrs, Content = text.Content });
-            }
+            doc = doc.ReplaceElement(new SvgText { Id = text.Id, Attributes = attributes, Content = text.Content });
         }
 
         return doc;
@@ -97,11 +80,15 @@ public sealed class ResizeElementHandler(EditorState editorState) : IRequestHand
     /// </summary>
     private static string? UpdateRotationAngle(string transform, double newAngle)
     {
-        if (!transform.StartsWith("rotate(", StringComparison.Ordinal))
+        if (!transform.StartsWith("rotate(", StringComparison.Ordinal) || !transform.EndsWith(')') ||
+            !SvgMatrix.TryParse(transform, out _))
             return null;
 
         var inner = transform["rotate(".Length..^1];
-        var parts = inner.Split(',');
+        var parts = inner.Split([',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length is not (1 or 3) || parts.Any(part =>
+            !double.TryParse(part, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _)))
+            return null;
         var angleStr = newAngle.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         // SVG rotate() takes exactly 1 argument (angle) or exactly 3 (angle, cx, cy).

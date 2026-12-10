@@ -1,3 +1,4 @@
+using SvgEditor.Core.Geometry;
 using System.Globalization;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Api.Contracts;
@@ -268,8 +269,8 @@ public sealed class CopilotCommandApplier(EditorState editorState)
 
         var source = DocumentEdits.RequireElement(doc, sourceElementId);
         var target = DocumentEdits.RequireElement(doc, targetElementId);
-        var sourceBBox = source.GetBoundingBox() ?? throw new InvalidOperationException("Source has no editable bounds.");
-        var targetBBox = target.GetBoundingBox() ?? throw new InvalidOperationException("Target has no editable bounds.");
+        var sourceBBox = SvgGeometry.Bounds(doc, source.Id) ?? throw new InvalidOperationException("Source has no editable bounds.");
+        var targetBBox = SvgGeometry.Bounds(doc, target.Id) ?? throw new InvalidOperationException("Target has no editable bounds.");
 
         var markerId = $"arrowhead-{Guid.NewGuid():N}";
         var arrowId = Guid.NewGuid().ToString();
@@ -334,34 +335,20 @@ public sealed class CopilotCommandApplier(EditorState editorState)
         // subsequent resize operations can update the angle while keeping the pivot stable.
         // Compute a rotation so the text appears along the line direction. Keep the text upright
         // by clamping the angle to the [-90, 90] range (add/subtract 180 when necessary).
-        double angleDeg = 0;
-        bool haveAngle = false;
+        if (!SvgGeometry.TryLineEndpoints(doc, lineElement, out var start, out var end) ||
+            !SvgGeometry.TryParentTransform(doc, text.Id, out var parent) || !parent.TryInverse(out var inverse))
+            throw new InvalidOperationException("Unable to resolve label geometry.");
 
-        if (lineElement is SvgLine svgLine)
-        {
-            angleDeg = Math.Atan2(svgLine.Y2 - svgLine.Y1, svgLine.X2 - svgLine.X1) * 180.0 / Math.PI;
-            haveAngle = true;
-        }
-        else if (lineElement is SvgPath svgPath && !string.IsNullOrWhiteSpace(svgPath.D))
-        {
-            // Extract first and last coordinate pairs from the path data to compute a direction.
-            if (SvgElement.TryExtractPathEndpoints(svgPath.D, out var sx, out var sy, out var ex, out var ey))
-            {
-                angleDeg = Math.Atan2(ey - sy, ex - sx) * 180.0 / Math.PI;
-                haveAngle = true;
-            }
-        }
+        start = inverse.Apply(start);
+        end = inverse.Apply(end);
+        var angleDeg = Math.Atan2(end.Y - start.Y, end.X - start.X) * 180.0 / Math.PI;
+        if (angleDeg > 90) angleDeg -= 180;
+        else if (angleDeg < -90) angleDeg += 180;
 
-        if (haveAngle)
-        {
-            // Keep text readable: if the angle points more than 90 degrees away from horizontal,
-            // rotate by an additional 180 degrees to keep it upright instead of upside-down.
-            if (angleDeg > 90) angleDeg -= 180;
-            else if (angleDeg < -90) angleDeg += 180;
-
-            var inv = System.Globalization.CultureInfo.InvariantCulture;
-            updatedAttrs["transform"] = $"rotate({angleDeg.ToString(inv)},{text.X.ToString(inv)},{text.Y.ToString(inv)})";
-        }
+        var inv = CultureInfo.InvariantCulture;
+        updatedAttrs["transform"] = $"rotate({angleDeg.ToString(inv)},{text.X.ToString(inv)},{text.Y.ToString(inv)})";
+        if (lineElement is SvgLine)
+            updatedAttrs["path"] = string.Create(inv, $"M {start.X:R} {start.Y:R} L {end.X:R} {end.Y:R}");
 
         var updatedText = new SvgText { Id = text.Id, Attributes = updatedAttrs, Content = text.Content };
         return doc.ReplaceElement(updatedText);
@@ -374,9 +361,12 @@ public sealed class CopilotCommandApplier(EditorState editorState)
         var canvasHeight = doc.Height;
 
         foreach (var id in selectedIds)
+            _ = DocumentEdits.RequireElement(doc, id);
+
+        foreach (var id in SvgGeometry.TopLevelSelection(doc, selectedIds))
         {
             var element = DocumentEdits.RequireElement(doc, id);
-            var bbox = element.GetBoundingBox() ?? throw new InvalidOperationException("Element has no editable bounds.");
+            var bbox = SvgGeometry.Bounds(doc, element.Id) ?? throw new InvalidOperationException("Element has no editable bounds.");
 
             var (dx, dy) = alignment.ToLowerInvariant() switch
             {
