@@ -4,6 +4,9 @@ namespace SvgEditor.Api.Contracts;
 
 public sealed record PlanResponse
 {
+    [JsonPropertyName("planId")]
+    public string? PlanId { get; init; }
+
     [JsonPropertyName("summary")]
     public required string Summary { get; init; }
 

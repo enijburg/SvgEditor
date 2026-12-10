@@ -4,6 +4,9 @@ namespace SvgEditor.Api.Contracts;
 
 public sealed record ApplyRequest
 {
+    [JsonPropertyName("planId")]
+    public string? PlanId { get; init; }
+
     [JsonPropertyName("commands")]
     public required IReadOnlyList<SvgCommand> Commands { get; init; }
 

@@ -1,109 +1,147 @@
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using SvgEditor.Api.Contracts;
+using SvgEditor.Api.Security;
 using SvgEditor.Api.Services;
 using SvgEditor.Api.Telemetry;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
-
+builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.MaxDepth = 32);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = CopilotRequestPolicy.MaximumBodyBytes);
+builder.Services.AddOptions<CopilotAccessOptions>().BindConfiguration("Copilot");
+builder.Services.AddAuthentication(CopilotOperatorAuthenticationHandler.SchemeName)
+    .AddScheme<AuthenticationSchemeOptions, CopilotOperatorAuthenticationHandler>(
+        CopilotOperatorAuthenticationHandler.SchemeName, _ => { });
+builder.Services.AddAuthorization();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<PlanTicketStore>();
 builder.Services.AddSingleton<CommandValidationService>();
 builder.Services.AddSingleton<CopilotPlanningService>();
 
-builder.Services.AddCors(options =>
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 {
-    options.AddDefaultPolicy(policy =>
+    var origins = builder.Configuration.GetSection("Copilot:AllowedOrigins").Get<string[]>() ?? [];
+    var allowed = origins.Where(CopilotAccessOptions.IsHttpsOrigin).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    if (allowed.Length > 0)
+        policy.WithOrigins(allowed).WithMethods("POST").WithHeaders("Authorization", "Content-Type");
+}));
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("copilot-plan", limiter =>
     {
-        if (builder.Environment.IsDevelopment())
-        {
-            policy.AllowAnyOrigin()
-                .AllowAnyMethod()
-                .AllowAnyHeader();
-        }
+        limiter.PermitLimit = 8;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
+    });
+    options.AddFixedWindowLimiter("copilot-apply", limiter =>
+    {
+        limiter.PermitLimit = 32;
+        limiter.Window = TimeSpan.FromMinutes(1);
+        limiter.QueueLimit = 0;
     });
 });
 
 var app = builder.Build();
-
+app.UseExceptionHandler();
 app.MapDefaultEndpoints();
 app.UseCors();
 
-app.MapPost("/api/copilot/plan", async (PlanRequest request, CopilotPlanningService planner, ILogger<Program> logger, CancellationToken cancellationToken) =>
+// The runtime uses the host's Copilot identity. Do not expose it as a production
+// multi-user service until identity delegation and OS-level isolation are designed.
+app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/copilot"), branch =>
 {
-    using var activity = TelemetryConstants.ActivitySource.StartActivity("CopilotPlan");
-    activity?.SetTag("copilot.prompt", request.Prompt);
-    activity?.SetTag("copilot.document_id", request.Context.DocumentId);
-    activity?.SetTag("copilot.selection_count", request.Context.Selection.Count);
-
-    logger.LogInformation("Copilot plan request received: {Prompt}", request.Prompt);
-
-    var response = await planner.PlanAsync(request, cancellationToken);
-
-    activity?.SetTag("copilot.command_count", response.Commands.Count);
-    activity?.SetTag("copilot.validation_valid", response.Validation.IsValid);
-
-    logger.LogInformation(
-        "Copilot plan generated: {CommandCount} commands, valid={IsValid}",
-        response.Commands.Count,
-        response.Validation.IsValid);
-
-    return Results.Ok(response);
-});
-
-app.MapPost("/api/copilot/apply", (ApplyRequest request, CommandValidationService validator, ILogger<Program> logger) =>
-{
-    using var activity = TelemetryConstants.ActivitySource.StartActivity("CopilotApply");
-    activity?.SetTag("copilot.document_version", request.DocumentVersion);
-    activity?.SetTag("copilot.command_count", request.Commands.Count);
-
-    logger.LogInformation(
-        "Copilot apply request received: {CommandCount} commands, version={Version}",
-        request.Commands.Count,
-        request.DocumentVersion);
-
-    // Validate version matches
-    if (request.DocumentVersion != request.Context.DocumentVersion)
+    branch.Use(async (context, next) =>
     {
-        activity?.SetTag("copilot.apply_result", "stale_version");
-        logger.LogWarning(
-            "Copilot apply rejected: document version mismatch (expected={Expected}, actual={Actual})",
-            request.Context.DocumentVersion,
-            request.DocumentVersion);
-
-        return Results.Conflict(new ApplyResponse
+        context.Response.Headers.CacheControl = "no-store";
+        var access = context.RequestServices.GetRequiredService<IOptions<CopilotAccessOptions>>().Value;
+        if (!app.Environment.IsDevelopment() || !access.IsConfigured)
         {
-            Success = false,
-            Message = "Document has changed since planning. Please re-plan.",
-            AppliedCommands = 0
-        });
-    }
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return;
+        }
 
-    // Validate commands
-    var validation = validator.Validate(request.Commands, request.Context);
-    if (!validation.IsValid)
-    {
-        activity?.SetTag("copilot.apply_result", "validation_failed");
-        logger.LogWarning("Copilot apply rejected: validation failed with {IssueCount} issues", validation.Issues.Count);
-
-        return Results.BadRequest(new ApplyResponse
+        if (!context.Request.IsHttps)
         {
-            Success = false,
-            Message = $"Validation failed: {string.Join("; ", validation.Issues)}",
-            AppliedCommands = 0
-        });
-    }
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
 
-    activity?.SetTag("copilot.apply_result", "success");
-    logger.LogInformation("Copilot apply accepted: {CommandCount} commands applied", request.Commands.Count);
+        if (context.Request.ContentLength > CopilotRequestPolicy.MaximumBodyBytes)
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            return;
+        }
 
-    return Results.Ok(new ApplyResponse
-    {
-        Success = true,
-        Message = $"Successfully applied {request.Commands.Count} command(s).",
-        AppliedCommands = request.Commands.Count
+        var feature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (feature is { IsReadOnly: false })
+            feature.MaxRequestBodySize = CopilotRequestPolicy.MaximumBodyBytes;
+
+        await next(context);
     });
 });
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
+var copilot = app.MapGroup("/api/copilot").RequireAuthorization();
+
+copilot.MapPost("/plan", async (PlanRequest request, CopilotPlanningService planner,
+    PlanTicketStore tickets, CancellationToken cancellationToken) =>
+{
+    using var activity = TelemetryConstants.ActivitySource.StartActivity("CopilotPlan");
+    if (!CopilotRequestPolicy.ValidatePlanRequest(request))
+        return Results.BadRequest();
+
+    activity?.SetTag("copilot.selection_count", request.Context.Selection.Count);
+    var response = await planner.PlanAsync(request, cancellationToken);
+    activity?.SetTag("copilot.command_count", response.Commands.Count);
+    activity?.SetTag("copilot.validation_valid", response.Validation.IsValid);
+
+    if (response.Validation.IsValid)
+        response = response with { PlanId = tickets.Issue(request.Context, response.Commands) };
+
+    return Results.Ok(response);
+}).RequireRateLimiting("copilot-plan");
+
+copilot.MapPost("/apply", (ApplyRequest request, CommandValidationService validator, PlanTicketStore tickets) =>
+{
+    using var activity = TelemetryConstants.ActivitySource.StartActivity("CopilotApply");
+
+    if (!CopilotRequestPolicy.ValidateContext(request.Context))
+        return Results.BadRequest(Rejected("Invalid document context."));
+
+    if (request.DocumentVersion != request.Context.DocumentVersion)
+        return Results.Conflict(Rejected("Document has changed since planning. Please re-plan."));
+
+    var validation = validator.Validate(request.Commands, request.Context);
+    if (!validation.IsValid)
+        return Results.BadRequest(Rejected("Invalid commands."));
+
+    if (!tickets.TryConsume(request.PlanId, request.Context, request.Commands))
+        return Results.Conflict(Rejected("Plan is missing, expired, changed or already approved. Please re-plan."));
+
+    activity?.SetTag("copilot.command_count", request.Commands.Count);
+    activity?.SetTag("copilot.apply_result", "approved");
+    // The browser is authoritative for its document. Approval does not apply edits.
+    return Results.Ok(new ApplyResponse
+    {
+        Success = true,
+        Message = "Plan approved for local application.",
+        AppliedCommands = 0
+    });
+}).RequireRateLimiting("copilot-apply");
+
 app.Run();
 
-// Make Program class accessible for integration tests
+static ApplyResponse Rejected(string message) => new() { Success = false, Message = message, AppliedCommands = 0 };
+
 public partial class Program;
