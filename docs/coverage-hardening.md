@@ -233,3 +233,48 @@ tests mandatory. Expected 691 Web/Core/Application + 130 API/Contracts
 + 18 Chromium = 839 tests. Native interaction harness and new cases require
 local compilation and execution. Do not claim Web reaches 95/90 until
 the collector reports that result. CI remains disabled; main is unchanged.
+
+## Increment 4 — local acceptance
+
+Revision a5c1394d1abfc8e4d33a45b1b9f6942ab4f0d75e; Windows session
+20261210-212204340; Release; 70.27 s; SDK 11.0.101. All 15 phases passed,
+with 691 Web/Core/Application, 130 API/Contracts, and 18 Chromium cases.
+839 tests passed, zero failures or skips.
+
+| Assembly | Line % | Branch % | Meets 95/90 |
+|---|---:|---:|---|
+| Core | 98.64 | 91.65 | Yes |
+| Application | 98.44 | 91.97 | Yes |
+| Web | 93.96 | 89.87 | No |
+| API | 97.14 | 93.60 | Yes |
+| Contracts | 95.10 | 93.01 | Yes |
+
+The native renderer and all 97 interaction cases passed. Web gained
+52.07 line and 49.65 branch percentage points. Only Web remains below
+target, by 1.04 line and 0.13 branch percentage points. No new Cobertura
+archive from this session has been supplied; the available detailed
+diagnostics are still from increment 1. Subsequent targeted tests are
+based on source and existing test review, not claimed current uncovered
+line locations.
+
+## Increment 5 — production composition and remaining Web boundaries
+
+The WebAssembly entry point delegates unchanged production service
+registrations to WebServiceRegistration.AddSvgEditorServices. This makes
+the real production composition independently testable, including shared
+document/history lifetimes, scoped application handlers, Aspire endpoint
+precedence and all-header redaction. The WebAssembly host still owns its
+root components and startup. Endpoint selection and credential checks
+are unchanged. No project references or package versions are changed.
+
+Added 14 cases: five production composition, four workspace/navigation,
+one typed browser-storage roundtrip, three Copilot endpoint/credential
+rejection cases, and one autosave failure/recovery/disposal case.
+No coverage filter changes or new analyzer exceptions. Existing
+native and Playwright acceptance remains mandatory.
+
+Run local validation with -EnforceCoverage to establish whether all
+five assemblies independently meet the existing 95/90 thresholds.
+Expected totals: 705 Web/Core/Application, 130 API/Contracts, 18 Chromium,
+853 total. Compilation, execution and the resulting coverage rates are
+not yet verified. CI remains disabled and main is unchanged.

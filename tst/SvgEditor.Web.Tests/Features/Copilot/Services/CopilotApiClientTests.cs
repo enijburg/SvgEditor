@@ -86,4 +86,30 @@ public sealed class CopilotApiClientTests
             new CopilotApiClient(http).PlanAsync(Request(), Credential));
         Assert.AreEqual("The operator credential was rejected.", exception.Message);
     }
+
+    [TestMethod]
+    [DataRow((string?)null)]
+    [DataRow("https://operator@localhost:7079")]
+    public async Task Plan_RejectsMissingEndpointOrUserInfoBeforeSendingCredential(string? endpoint)
+    {
+        using var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = endpoint is null ? null : new Uri(endpoint) };
+        var client = new CopilotApiClient(http);
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            client.PlanAsync(Request(), Credential));
+        Assert.AreEqual("Copilot requires a configured HTTPS API endpoint.", exception.Message);
+        Assert.AreEqual(0, handler.Calls);
+    }
+
+    [TestMethod]
+    public async Task Plan_RejectsNonHexCredentialOfCorrectLength()
+    {
+        using var handler = new RecordingHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://localhost:7079") };
+        var client = new CopilotApiClient(http);
+        var exception = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            client.PlanAsync(Request(), new string('Z', 64)));
+        Assert.AreEqual("Enter a valid local operator credential.", exception.Message);
+        Assert.AreEqual(0, handler.Calls);
+    }
 }

@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented; local validation pending.
+Accepted for native component regression testing (local PASS).
 
 ## Context
 
@@ -37,3 +37,10 @@ unreachable defensive branches are not a reason to synthesize invalid
 private state. Enforce coverage only after all assemblies satisfy the
 measured thresholds. Live Aspire and authenticated CLI acceptance
 remain independent.
+
+## Local acceptance
+
+Revision a5c1394d passed session 20261210-212204340: all 839 tests and
+15 phases, including 97 native component interaction cases and 18
+published-WASM Chromium cases. Web coverage measured 93.96% line and
+89.87% branch. The native harness does not replace the browser suite.

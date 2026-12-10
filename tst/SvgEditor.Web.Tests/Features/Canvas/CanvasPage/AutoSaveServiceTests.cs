@@ -78,6 +78,53 @@ public sealed class AutoSaveServiceTests
         Assert.AreEqual(2, storage.WriteCount);
     }
 
+    [TestMethod]
+    public async Task FailedWrite_DoesNotPoisonWriterAndDisposalStopsFutureSaves()
+    {
+        var state = CreateState();
+        var storage = new FailingOnceStorage();
+        using var saver = new AutoSaveService(state, storage, NullLogger<AutoSaveService>.Instance, TimeSpan.Zero);
+        var move = new UpdateElementHandler(state);
+
+        await move.Handle(new UpdateElementCommand("a", 5, 0));
+        await saver.WhenIdleAsync();
+        Assert.AreEqual(15d, ((SvgRect)state.Document!.FindById("a")!).X);
+        Assert.IsNull(await storage.GetAsync<SvgDocument>(StorageKeys.ActiveDocument));
+        Assert.AreEqual(1, storage.WriteCount);
+
+        await move.Handle(new UpdateElementCommand("a", 10, 0));
+        await saver.WhenIdleAsync();
+        var saved = await storage.GetAsync<SvgDocument>(StorageKeys.ActiveDocument);
+        Assert.IsNotNull(saved);
+        Assert.AreEqual(25d, ((SvgRect)saved.FindById("a")!).X);
+        Assert.AreEqual(2, storage.WriteCount);
+
+        saver.Dispose();
+        saver.Dispose();
+        await move.Handle(new UpdateElementCommand("a", 5, 0));
+        await saver.WhenIdleAsync();
+        Assert.AreEqual(30d, ((SvgRect)state.Document!.FindById("a")!).X);
+        Assert.AreEqual(2, storage.WriteCount);
+    }
+
+    private sealed class FailingOnceStorage : IStorageService
+    {
+        private readonly InMemoryStorageService _inner = new();
+
+        public int WriteCount { get; private set; }
+
+        public Task<T?> GetAsync<T>(string key) => _inner.GetAsync<T>(key);
+        public Task RemoveAsync(string key) => _inner.RemoveAsync(key);
+
+        public Task SetAsync<T>(string key, T value)
+        {
+            WriteCount++;
+            return WriteCount == 1
+                ? Task.FromException(new InvalidOperationException("Synthetic write failure"))
+                : _inner.SetAsync(key, value);
+        }
+    }
+
     private sealed class DelayedStorage : IStorageService
     {
         private readonly InMemoryStorageService _inner = new();
