@@ -1,3 +1,5 @@
+using SvgEditor.Core.Geometry;
+
 namespace SvgEditor.Web.Features.Canvas.Models;
 
 public sealed class SvgUnknown(string tag) : SvgElement
@@ -10,12 +12,8 @@ public sealed class SvgUnknown(string tag) : SvgElement
     /// </summary>
     public string InnerXml { get; set; } = "";
 
-    public override SvgElement WithOffset(double dx, double dy)
-    {
-        var attrs = new Dictionary<string, string>(Attributes);
-        SvgPath.ApplyTranslation(attrs, dx, dy);
-        return new SvgUnknown(tag) { Id = Id, Attributes = attrs, NamespaceUri = NamespaceUri, InnerXml = InnerXml };
-    }
+    public override SvgElement WithOffset(double dx, double dy) =>
+        SvgGeometry.Transform(this, SvgMatrix.Translation(dx, dy));
 
     public override SvgElement WithResize(BoundingBox original, BoundingBox updated) => this;
 

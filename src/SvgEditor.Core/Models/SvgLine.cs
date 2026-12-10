@@ -1,3 +1,5 @@
+using SvgEditor.Core.Geometry;
+
 namespace SvgEditor.Web.Features.Canvas.Models;
 
 public sealed class SvgLine : SvgElement
@@ -30,6 +32,9 @@ public sealed class SvgLine : SvgElement
 
     public override SvgElement WithOffset(double dx, double dy)
     {
+        if (SvgGeometry.RequiresTransformEdit(this))
+            return SvgGeometry.Transform(this, SvgMatrix.Translation(dx, dy));
+
         var attrs = new Dictionary<string, string>(Attributes)
         {
             ["x1"] = FormatDouble(X1 + dx),
@@ -42,6 +47,9 @@ public sealed class SvgLine : SvgElement
 
     public override SvgElement WithResize(BoundingBox original, BoundingBox updated)
     {
+        if (SvgGeometry.RequiresTransformEdit(this))
+            return SvgGeometry.Transform(this, SvgMatrix.Resize(original, updated));
+
         var (nx1, ny1) = MapPoint(X1, Y1, original, updated);
         var (nx2, ny2) = MapPoint(X2, Y2, original, updated);
         var attrs = new Dictionary<string, string>(Attributes)
@@ -59,12 +67,5 @@ public sealed class SvgLine : SvgElement
     /// <summary>Returns the SVG path data that traces this line: "M x1 y1 L x2 y2".</summary>
     public string ToPathData() => $"M {FormatDouble(X1)} {FormatDouble(Y1)} L {FormatDouble(X2)} {FormatDouble(Y2)}";
 
-    public override BoundingBox? GetBoundingBox()
-    {
-        var minX = Math.Min(X1, X2);
-        var minY = Math.Min(Y1, Y2);
-        var maxX = Math.Max(X1, X2);
-        var maxY = Math.Max(Y1, Y2);
-        return new BoundingBox(minX, minY, maxX - minX, maxY - minY);
-    }
+    public override BoundingBox? GetBoundingBox() => SvgGeometry.Bounds(this);
 }

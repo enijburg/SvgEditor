@@ -1,3 +1,5 @@
+using SvgEditor.Core.Geometry;
+
 namespace SvgEditor.Web.Features.Canvas.Models;
 
 public sealed class SvgText : SvgElement
@@ -29,6 +31,9 @@ public sealed class SvgText : SvgElement
 
     public override SvgElement WithOffset(double dx, double dy)
     {
+        if (SvgGeometry.RequiresTransformEdit(this))
+            return SvgGeometry.Transform(this, SvgMatrix.Translation(dx, dy));
+
         var attrs = new Dictionary<string, string>(Attributes)
         {
             ["x"] = FormatDouble(X + dx),
@@ -45,6 +50,8 @@ public sealed class SvgText : SvgElement
         // the element unchanged and let the handler do the right thing.
         if (LinkedLineId is not null)
             return this;
+        if (SvgGeometry.RequiresTransformEdit(this))
+            return SvgGeometry.Transform(this, SvgMatrix.Resize(original, updated));
 
         var (nx, ny) = MapPoint(X, Y, original, updated);
         var attrs = new Dictionary<string, string>(Attributes)
@@ -60,6 +67,5 @@ public sealed class SvgText : SvgElement
 
     public override SvgElement DeepClone() => new SvgText { Id = Id, Attributes = new Dictionary<string, string>(Attributes), Content = Content };
 
-    // Approximate bounding box: 8px per character width, 16px line height (rough estimate for default font size)
-    public override BoundingBox? GetBoundingBox() => new BoundingBox(X, Y - 16, Content.Length * 8, 16);
+    public override BoundingBox? GetBoundingBox() => SvgGeometry.Bounds(this);
 }

@@ -1,3 +1,5 @@
+using SvgEditor.Core.Geometry;
+
 namespace SvgEditor.Web.Features.Canvas.Models;
 
 public sealed class SvgRect : SvgElement
@@ -42,6 +44,9 @@ public sealed class SvgRect : SvgElement
 
     public override SvgElement WithOffset(double dx, double dy)
     {
+        if (SvgGeometry.RequiresTransformEdit(this))
+            return SvgGeometry.Transform(this, SvgMatrix.Translation(dx, dy));
+
         var attrs = new Dictionary<string, string>(Attributes)
         {
             ["x"] = FormatDouble(X + dx),
@@ -52,6 +57,9 @@ public sealed class SvgRect : SvgElement
 
     public override SvgElement WithResize(BoundingBox original, BoundingBox updated)
     {
+        if (SvgGeometry.RequiresTransformEdit(this))
+            return SvgGeometry.Transform(this, SvgMatrix.Resize(original, updated));
+
         var (nx, ny, nw, nh) = MapRect(X, Y, Width, Height, original, updated);
         var attrs = new Dictionary<string, string>(Attributes)
         {
@@ -65,5 +73,5 @@ public sealed class SvgRect : SvgElement
 
     public override SvgElement DeepClone() => new SvgRect { Id = Id, Attributes = new Dictionary<string, string>(Attributes) };
 
-    public override BoundingBox? GetBoundingBox() => new BoundingBox(X, Y, Width, Height);
+    public override BoundingBox? GetBoundingBox() => SvgGeometry.Bounds(this);
 }
