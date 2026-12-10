@@ -28,7 +28,7 @@ namespace SvgEditor.Web.Tests.Features.Canvas;
 public sealed class EditorCapabilitiesTests
 {
     private static SvgRect Rect(string id, double x = 10) =>
-        new() { Id = id, X = x, Y = 20, Width = 60, Height = 30, Attributes = new() { ["fill"] = "#ff0000" } };
+        new() { Id = id, Attributes = new() { ["fill"] = "#ff0000" }, X = x, Y = 20, Width = 60, Height = 30 };
 
     private static EditorState State(params SvgElement[] elements) => new()
     {

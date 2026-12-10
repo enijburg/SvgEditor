@@ -741,7 +741,9 @@ public sealed class EditorBrowserTests(TestContext testContext)
             "before => document.querySelector('#canvas-svg > path[data-element-id][marker-end]')?.getAttribute('d') !== before", before);
         await SelectRowAsync("text");
         await Button("Detach label").ClickAsync();
-        await Page.WaitForFunctionAsync("() => document.querySelector('.inspector button:disabled') !== null");
+        await Page.WaitForFunctionAsync("""
+            () => Array.from(document.querySelectorAll('.inspector button')).find(b => b.textContent.trim() === 'Detach label')?.disabled === true
+            """);
         var exported = await DownloadAsync();
         Assert.Contains("data-svg-editor-connector=\"1\"", exported);
         Assert.DoesNotContain("data-svg-editor-connector-label=", exported);
