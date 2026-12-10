@@ -48,8 +48,27 @@ try {
         $testDirectory = Join-Path $session ('tests/' + $target.Name)
         Invoke-Phase ('test-' + $target.Name) @('test', $target.Project, '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory', $testDirectory, '--settings', (Join-Path $root 'coverlet.runsettings'), '--collect', 'XPlat Code Coverage')
         $reports = @(Get-ChildItem -Path $testDirectory -Recurse -File -Filter 'coverage.cobertura.xml')
-        if ($reports.Count -ne 1) { throw "Expected one coverage report for $($target.Name), got $($reports.Count)" }
-        [xml]$coverage = Get-Content -LiteralPath $reports[0].FullName -Raw
+        if ($reports.Count -eq 0) { throw "Coverage report missing for $($target.Name)" }
+
+        # VSTest can retain a copy of the same collector attachment in the TRX
+        # results directory. Identical reports are evidence of one run, not two.
+        $hashes = @($reports | Get-FileHash -Algorithm SHA256 | Group-Object -Property Hash)
+        if ($hashes.Count -eq 1) {
+            $report = $reports[0]
+        }
+        else {
+            # If copies differ, use only the attachment actually reported by
+            # this test invocation; never average or silently pick the largest.
+            $testLog = Join-Path $session ('test-' + $target.Name + '.log')
+            $reportedPaths = @(Get-Content -LiteralPath $testLog | ForEach-Object { $_.Trim() })
+            $reported = @($reports | Where-Object { $_.FullName -in $reportedPaths })
+            if ($reported.Count -ne 1) {
+                throw "Conflicting coverage reports for $($target.Name); cannot identify the collector attachment"
+            }
+            $report = $reported[0]
+        }
+        Write-Host "Coverage attachment: $($report.FullName)"
+        [xml]$coverage = Get-Content -LiteralPath $report.FullName -Raw
         $package = @($coverage.coverage.packages.package | Where-Object { $_.name -eq $target.Module })
         if ($package.Count -ne 1) { throw "Coverage module $($target.Module) missing or ambiguous" }
         $lines = @($package[0].classes.class | ForEach-Object { $_.lines.line } | Where-Object { $_ -is [System.Xml.XmlElement] })

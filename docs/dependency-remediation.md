@@ -61,3 +61,14 @@ User-provided validation log, session 20261210-184609329, Release, SDK 11.0.101:
 
 This confirms the Windows engineering baseline on that revision. Live Copilot,
 Linux CI, generated lockfile review, and coverage acceptance are separate gates.
+
+## Linux validation evidence: 470d8960
+
+GitHub Actions run 48620052051, job 149415530987, session 20261210-184617876:
+restore and audit PASS; build PASS (0 warnings/errors); 197 Web + 55 API tests PASS.
+https://github.com/enijburg/SvgEditor/actions/runs/48620052051
+
+Coverage follow-up f77e124d: both Windows and Linux built without warnings and
+passed Web tests, but validation stopped because VSTest retained two copies of
+the Cobertura attachment. The report resolver now deduplicates identical copies
+by SHA-256 and requires an unambiguous reported attachment if copies differ.
