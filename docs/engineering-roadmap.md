@@ -265,3 +265,15 @@ from the validated session, then commit that graph and enforce locked
 restore. Do not construct lockfiles from central version declarations or
 copy them from an earlier platform revision. See
 docs/dependency-lockfiles.md. CI remains disabled.
+
+## Dependency locks — reviewed Windows baseline
+
+Operator commit 273d078d added exactly ten NuGet-generated lockfiles.
+Locked Windows validation session 20261210-213723633 passed all 15
+phases, 853 tests and five coverage targets in 78.39 s. The committed
+graph was reviewed for inventory, central versions, dependency names,
+consistent hashes and existing security floors (151 unique package/version
+pairs). Default locked restore and pre/post-validation lock integrity
+checks are now implemented on feature/dependency-lockfiles. Validate
+the new gate before consolidation; Linux/WSL reproducibility is not
+yet established. See docs/dependency-lockfiles.md.

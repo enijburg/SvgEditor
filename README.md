@@ -100,6 +100,11 @@ The lockfiles phase exports every solution project's actual NuGet
 lockfile, its target-framework inventory and SHA-256 hash in
 `dependency-locks.zip`. Missing or unexpected archived project locks
 fail the phase. The package audit uses the graph from the explicit
-restore instead of initiating another restore. The dependency-lockfile
-workstream will establish a committed baseline before enabling mandatory
-locked restore. See [dependency lockfiles](docs/dependency-lockfiles.md).
+restore instead of initiating another restore. All ten solution locks are
+committed. Normal restore, build and validation require locked resolution;
+the validation checks the committed/indexed/working lockfiles before restore
+and again after build and browser acceptance. A deliberate dependency
+update uses `dotnet restore SvgEditor.slnx --force-evaluate -p:RestoreLockedMode=false`,
+followed by review and commit of the actual NuGet lockfile changes. The
+explicit `-LockedRestore:$false` validation option is maintenance-only,
+not acceptance evidence. See [dependency lockfiles](docs/dependency-lockfiles.md).

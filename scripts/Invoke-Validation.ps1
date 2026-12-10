@@ -4,6 +4,8 @@ Runs SvgEditor validation with the animated console progress used by MyFinancial
 Command output is retained in per-phase logs; CI and redirected output use plain text.
 Coverage is enforced by default for all five measured assemblies. Explicitly
 use -EnforceCoverage:$false for diagnostic-only runs; these are not acceptance.
+Restore is locked by default. -LockedRestore:$false explicitly permits graph
+updates for dependency maintenance only and does not qualify as acceptance.
 .EXAMPLE
 pwsh ./scripts/Invoke-Validation.ps1
 .EXAMPLE
@@ -12,7 +14,7 @@ pwsh ./scripts/Invoke-Validation.ps1 -NoProgress
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
-    [switch]$LockedRestore,
+    [switch]$LockedRestore = $true,
     [switch]$VerifyFormat,
     [switch]$EnforceCoverage = $true,
     [switch]$NoProgress,
@@ -233,9 +235,18 @@ try {
     Invoke-Phase -Name 'architecture' -Work {
         & (Join-Path $PSScriptRoot 'Test-Architecture.ps1')
     }
-    $restore = @('restore', 'SvgEditor.slnx')
-    if ($LockedRestore) { $restore += '--locked-mode' }
-    Invoke-Phase 'restore' $restore
+    Invoke-Phase -Name 'restore' -Work {
+        $restore = @('restore', 'SvgEditor.slnx')
+        if ($LockedRestore) {
+            & (Join-Path $PSScriptRoot 'Test-DependencyLocks.ps1') -RepositoryRoot $root -Revision $revision
+            $restore += '--locked-mode'
+        }
+        else {
+            $restore += '-p:RestoreLockedMode=false'
+        }
+        & dotnet @restore
+        if ($LASTEXITCODE -ne 0) { throw "Restore failed (exit $LASTEXITCODE)." }
+    }
     # The .NET 10+ package list command otherwise performs an implicit restore.
     # Audit exactly the graph produced by the preceding explicit restore.
     Invoke-Phase 'audit' @('package', 'list', '--project', 'SvgEditor.slnx', '--vulnerable', '--include-transitive', '--no-restore')
@@ -244,7 +255,13 @@ try {
     }
     Invoke-Phase 'build' @('build', 'SvgEditor.slnx', '-c', $Configuration, '--no-restore', '-warnaserror')
     Invoke-Phase -Name 'lockfiles' -Work {
+        if ($LockedRestore) {
+            & (Join-Path $PSScriptRoot 'Test-DependencyLocks.ps1') -RepositoryRoot $root -Revision $revision
+        }
         & (Join-Path $PSScriptRoot 'Export-DependencyLocks.ps1') -RepositoryRoot $root -ValidationDirectory $session -Revision $revision
+        if ($LockedRestore) {
+            & (Join-Path $PSScriptRoot 'Test-DependencyLocks.ps1') -RepositoryRoot $root -Revision $revision -EvidenceDirectory $session
+        }
     }
 
     $targets = @(
@@ -328,9 +345,13 @@ try {
             & pwsh -NoLogo -NoProfile -File $installer @installArguments
             if ($LASTEXITCODE -ne 0) { throw "Playwright installation failed (exit $LASTEXITCODE)." }
         }
-        Invoke-Phase 'test-browser' @('test', 'tst/SvgEditor.Browser.Tests/SvgEditor.Browser.Tests.csproj',
-            '-c', $Configuration, '--no-build', '--logger', 'trx', '--results-directory',
-            (Join-Path $session 'tests/browser'))
+        Invoke-Phase -Name 'test-browser' -Work {
+            & dotnet test 'tst/SvgEditor.Browser.Tests/SvgEditor.Browser.Tests.csproj' -c $Configuration --no-build --no-restore --logger trx --results-directory (Join-Path $session 'tests/browser')
+            if ($LASTEXITCODE -ne 0) { throw "Browser tests failed (exit $LASTEXITCODE)." }
+            if ($LockedRestore) {
+                & (Join-Path $PSScriptRoot 'Test-DependencyLocks.ps1') -RepositoryRoot $root -Revision $revision -EvidenceDirectory $session
+            }
+        }
     }
     finally {
         if (Test-Path -LiteralPath $browserPublish) {
@@ -377,7 +398,7 @@ $summary.Add("Session: $sessionName | $Configuration | elapsed: $elapsed s")
 $summary.Add("Revision: $revision")
 $coverageMode = if ($EnforceCoverage) { 'REQUIRED (95% line / 90% branch per assembly)' } else { 'REPORT ONLY (not acceptance)' }
 $summary.Add("Coverage enforcement: $coverageMode")
-$restoreMode = if ($LockedRestore) { 'LOCKED (NuGet --locked-mode)' } else { 'UNLOCKED (lockfile baseline not yet enforced)' }
+$restoreMode = if ($LockedRestore) { 'LOCKED (NuGet --locked-mode)' } else { 'UNLOCKED (dependency maintenance only; not acceptance)' }
 $summary.Add("Dependency restore: $restoreMode")
 $summary.Add("Environment: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) | PowerShell $($PSVersionTable.PSVersion)")
 foreach ($step in $steps) {

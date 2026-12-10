@@ -283,3 +283,14 @@ resolved dependency versions or content hashes. Derive the lockfile
 inventory from SvgEditor.slnx, retain revision/hash evidence and audit
 the explicitly restored graph without another implicit restore. Keep
 dependency changes separate from coverage or application changes.
+
+The accepted ten-project lockfile baseline is revision 273d078d, Windows
+session 20261210-213723633 (locked restore, 853 tests, all 15 phases).
+Use mandatory locked restore by default. Keep the Git inventory and blob
+verification before restore, the evidence checks after build, and the
+final integrity check after browser acceptance. Never accept staged,
+uncommitted, missing or unexpected project lockfiles. Use an explicit
+unlocked restore only to generate reviewed dependency changes; commit
+them before locked validation. Diagnostic unlocked runs do not establish
+acceptance. Linux/WSL locked validation remains independent of the
+accepted Windows run.

@@ -72,3 +72,73 @@ References:
 - https://learn.microsoft.com/nuget/consume-packages/package-references-in-project-files#locking-dependencies
 - https://learn.microsoft.com/dotnet/core/compatibility/sdk/10.0/dotnet-package-list-restore
 - https://learn.microsoft.com/nuget/reference/errors-and-warnings/nu1512
+
+## Reviewed lockfile baseline — Windows acceptance
+
+Revision 273d078d61f3ffb3172beec1ef069b5388739f09 is the actual
+operator-generated lockfile commit on feature/dependency-lockfiles.
+Windows session 20261210-213723633 ran Invoke-Validation.ps1 -LockedRestore
+with required coverage enforcement. All 15 phases passed, 853/853 tests
+passed, elapsed 78.39 s, SDK 11.0.101, PowerShell 7.7.1. All five coverage
+rates are unchanged from validated main 136900ef.
+
+Git review confirmed that the commit added exactly the ten expected
+lockfiles and modified no other files. Every file uses NuGet format 2.
+
+| Project | net11.0 dependency entries |
+|---|---:|
+| Api | 39 |
+| AppHost | 64 |
+| Application | 2 |
+| Contracts | 0 |
+| Core | 0 |
+| ServiceDefaults | 23 |
+| Web | 30 |
+| Api.Tests | 86 |
+| Browser.Tests | 22 |
+| Web.Tests | 48 |
+
+Web also has an empty net11.0/browser-wasm section in the generated
+lockfile. The solution contains 151 distinct non-project package/version
+pairs. All content hashes have the expected base64 SHA-512 representation
+and identical package/version pairs agree across lockfiles. All 21 centrally
+declared direct package versions match the generated direct resolutions.
+Three additional direct entries are SDK-generated Web assets, ILLink and
+WebAssembly packages at 11.0.1. Every declared dependency name in the lock
+entries resolves to a package or project in the corresponding graph.
+MessagePack 2.5.307, Nerdbank.MessagePack 1.2.4 and StreamJsonRpc 2.25.29
+retain their reviewed security floors. This review checks consistency of
+the committed graph; the successful NuGet restore is the resolution
+acceptance evidence, not an independent download/hash verification of
+all upstream packages.
+
+## Phase 3 — default locked restore and integrity gate
+
+Set RestoreLockedMode=true by default in Directory.Build.props and
+default the existing validation LockedRestore switch to true. Before
+restore, Test-DependencyLocks.ps1 checks the exact solution inventory,
+committed and indexed Git paths, and content against the validation
+revision. Path-aware Git hashing permits normal checkout line ending
+conversion without trusting status/index stat caches. The lockfile
+phase repeats the committed-content check and verifies raw SHA-256
+against the exported manifest and archived copies. After Chromium
+tests, verify the same committed locks and evidence again. A failure
+at any check prevents acceptance. The validation still has 15 phases,
+including the existing mandatory coverage and browser gates.
+
+A dependency update is an explicit operation, not a side effect of
+normal build or validation:
+
+```powershell
+dotnet restore SvgEditor.slnx --force-evaluate -p:RestoreLockedMode=false
+git diff -- Directory.Packages.props Directory.Build.props src tst
+# Review and commit the actual dependency changes and generated lockfiles.
+./scripts/Invoke-Validation.ps1
+```
+
+The existing -LockedRestore:$false switch is retained for maintenance
+runs and overrides the project-level default for the explicit restore.
+Such runs are diagnostic only. The copyable summary identifies this mode.
+Do not enable CI. Windows verification of the new default and integrity
+guards is pending, as is Linux/WSL locked acceptance. No package or
+application code changes are included in this increment.

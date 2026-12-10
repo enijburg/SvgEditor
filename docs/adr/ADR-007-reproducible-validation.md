@@ -97,3 +97,16 @@ NuGet lockfiles. The package audit uses --no-restore so the audit cannot
 implicitly replace the explicit restore's graph (.NET 10+ behavior).
 Actual reviewed lockfiles, mandatory locked restore, and cross-platform
 verification remain pending. See docs/dependency-lockfiles.md.
+
+## Locked restore default
+
+The actual ten solution lockfiles were committed in revision 273d078d
+and passed explicit locked Windows validation (20261210-213723633,
+853 tests). Use locked restore by default at both the shared MSBuild
+property and validation entry point. Reject incomplete or modified
+lockfiles before restore and recheck committed content and archived
+SHA-256 evidence after build and browser acceptance. Keep the explicit
+maintenance-only unlock override; review and commit regenerated locks
+before acceptance. No claim of Linux/WSL reproducibility is made until
+the corresponding validation passes. The new default and integrity
+checks require a fresh validation run. CI remains disabled.
