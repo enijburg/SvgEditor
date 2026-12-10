@@ -93,3 +93,23 @@ runtime permission denial and check the actual CLI's transcript retention
 and configuration discovery. A temporary working directory and SDK permission
 filter are defense-in-depth, not a security sandbox. No production Copilot
 acceptance is claimed by mocked integration tests.
+
+## Runtime lifecycle boundary
+
+The internal Copilot SDK transport adapter forwards client/session operations
+to the pinned SDK. CopilotSessionRunner owns client startup and publication,
+the permission-reviewed session configuration, terminal event handling and
+resource cleanup. Startup, sessions and teardown are serialized; a failed
+or canceled startup candidate is never published. A session has a 30-second
+cooperative deadline covering creation, send and event completion, within
+the planner's existing 45-second deadline. Late events cannot change the
+completed result. The subscription is removed before session disposal.
+Shutdown attempts client disposal even when stopping fails and attempts
+workspace cleanup even when client disposal fails.
+
+Deterministic tests inject transport failures and manually trigger deadlines
+without starting the actual CLI. They preserve the existing permission and
+proposal policies. A transport that ignores cancellation or stalls during
+disposal can still delay teardown; hard process isolation/termination is not
+provided by these changes. The authenticated live SDK/CLI smoke test and
+production security acceptance are still required.

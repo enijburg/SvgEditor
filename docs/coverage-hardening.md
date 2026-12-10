@@ -110,3 +110,68 @@ The largest subsequent gaps are CanvasPage.razor (183/154), CopilotPanel.razor
 CopilotSessionRunner.cs (68/31). Plan native component interaction/lifecycle
 coverage and deterministic Copilot transport testing separately. The live CLI
 and live Aspire acceptance gates remain open.
+
+## Increment 2 — local acceptance
+
+Revision 30af3ae0760cd6830c2288a980db651b3484977b; Windows session
+20261210-205608718; Release; 74.98 s; SDK 11.0.101. All 15 phases passed,
+with 594 Web/Core/Application, 93 API/Contracts, and 18 Chromium cases.
+705 tests passed, zero failures or skips.
+
+| Assembly | Line % | Branch % | Meets 95/90 |
+|---|---:|---:|---|
+| Core | 98.56 | 91.56 | Yes |
+| Application | 98.34 | 91.26 | Yes |
+| Web | 41.89 | 40.22 | No |
+| API | 83.47 | 64.81 | No |
+| Contracts | 95.10 | 93.01 | Yes |
+
+Core gained 4.39/8.44 percentage points and Application gained 5.74/8.15
+percentage points in line/branch coverage. Web, API and Contracts are unchanged.
+Only Web and API remain below target. The aggregate rates come from the
+operator-provided summary; no new per-method archive was supplied yet.
+
+## Increment 3 — Copilot transport and planning lifecycle
+
+The API was unchanged during increment 2. The preceding verified diagnostics
+identified CopilotSessionRunner.cs (68 uncovered lines/31 missed branch
+outcomes) and CopilotPlanningService.cs (23/17) as the principal API gaps.
+
+- An internal client/session transport interface isolates the pinned SDK.
+  Production still uses GitHub.Copilot.SDK 0.2.0. The exact SDK v0.2.0
+  Client.cs, Session.cs, Types.cs and Generated/SessionEvents.cs contracts
+  were inspected at microsoft/copilot-sdk.
+- The runner owns startup publication, the reviewed SessionConfig, event
+  completion and resource ownership. Startup, sessions and disposal serialize
+  through one managed gate. Failed startup candidates are disposed, and
+  cancellation observed before publication prevents caching a canceled client.
+- The 30-second session deadline now includes session creation as well as
+  send/wait. The planning deadline remains 45 seconds. Both use TimeProvider
+  for deterministic, manually triggered tests. Cancellation is cooperative
+  at the SDK boundary; these are not hard process termination guarantees.
+- Terminal events freeze the result, late events are ignored, and session
+  error payloads are not exposed. The subscription is disposed before the
+  session. Client stop failures do not skip disposal, and workspace cleanup
+  runs even if client disposal fails. Disposal is idempotent and waits for
+  in-flight session completion. The managed gate is retained to allow queued
+  calls to observe disposed state; no native wait handle is acquired.
+- The existing nine-tool allowlist, skip_permission flags, deny-all permission
+  callback, operator authentication, request policy, approval tickets and
+  production disablement are unchanged.
+
+Added 25 runner and 12 planner regression cases using the actual runner and
+planner with deterministic fake transports and SDK event types. They cover
+startup retry/concurrency, cancellation and timeout at create/send/wait,
+late and terminal events, session ownership, shutdown failure, planning
+concurrency, invalid proposals and exact summaries of all seven command
+types. No real CLI, credentials, sleeps or new dependencies are required.
+Expected totals: 594 Web/Core/Application + 130 API/Contracts + 18 Chromium
+= 742 tests. Local validation is pending. The SDK adapter remains a thin
+external integration seam; tests do not establish actual authenticated CLI
+behavior, runtime isolation or live process termination.
+
+No Core, Application, Web or Contracts production source is changed, and
+coverage filters, thresholds, CI configuration and main remain unchanged.
+Measure API coverage before claiming its target is met. After API
+validation, prioritize native component interaction/lifecycle tests for the
+Web module.
