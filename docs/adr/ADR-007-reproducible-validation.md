@@ -87,3 +87,13 @@ the copyable summary declares the selected mode. Collector filters,
 unrounded comparisons and browser acceptance remain unchanged.
 The operator has disabled CI; retain the workflow without re-enabling it.
 Dependency lockfile review and enforced locked restore are separate.
+
+## Dependency lockfile review
+
+Default coverage enforcement passed on main 136900ef
+(session 20261210-213111274). The dependency-lockfile workstream begins
+with a solution-derived inventory and revision-bound copies of the real
+NuGet lockfiles. The package audit uses --no-restore so the audit cannot
+implicitly replace the explicit restore's graph (.NET 10+ behavior).
+Actual reviewed lockfiles, mandatory locked restore, and cross-platform
+verification remain pending. See docs/dependency-lockfiles.md.

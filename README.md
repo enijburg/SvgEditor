@@ -93,3 +93,13 @@ the diagnostics for an already completed validation session with:
 The original package rates remain authoritative; source-mapped generated
 classes can overlap on individual source lines. Do not treat diagnostic
 class/method sums as a new coverage rate. Browser acceptance is separate.
+
+## Dependency lockfile evidence
+
+The lockfiles phase exports every solution project's actual NuGet
+lockfile, its target-framework inventory and SHA-256 hash in
+`dependency-locks.zip`. Missing or unexpected archived project locks
+fail the phase. The package audit uses the graph from the explicit
+restore instead of initiating another restore. The dependency-lockfile
+workstream will establish a committed baseline before enabling mandatory
+locked restore. See [dependency lockfiles](docs/dependency-lockfiles.md).

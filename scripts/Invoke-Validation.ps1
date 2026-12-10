@@ -236,20 +236,15 @@ try {
     $restore = @('restore', 'SvgEditor.slnx')
     if ($LockedRestore) { $restore += '--locked-mode' }
     Invoke-Phase 'restore' $restore
-    Invoke-Phase 'audit' @('list', 'SvgEditor.slnx', 'package', '--vulnerable', '--include-transitive')
+    # The .NET 10+ package list command otherwise performs an implicit restore.
+    # Audit exactly the graph produced by the preceding explicit restore.
+    Invoke-Phase 'audit' @('package', 'list', '--project', 'SvgEditor.slnx', '--vulnerable', '--include-transitive', '--no-restore')
     if ($VerifyFormat) {
         Invoke-Phase 'format' @('format', 'SvgEditor.slnx', '--verify-no-changes', '--no-restore')
     }
     Invoke-Phase 'build' @('build', 'SvgEditor.slnx', '-c', $Configuration, '--no-restore', '-warnaserror')
     Invoke-Phase -Name 'lockfiles' -Work {
-        $lockRoot = Join-Path $session 'lockfiles'
-        $lockFiles = Get-ChildItem -Path (Join-Path $root 'src'), (Join-Path $root 'tst') -Recurse -File -Filter 'packages.lock.json'
-        foreach ($lockFile in $lockFiles) {
-            $relative = [IO.Path]::GetRelativePath($root, $lockFile.FullName)
-            $destination = Join-Path $lockRoot $relative
-            New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
-            Copy-Item -LiteralPath $lockFile.FullName -Destination $destination
-        }
+        & (Join-Path $PSScriptRoot 'Export-DependencyLocks.ps1') -RepositoryRoot $root -ValidationDirectory $session -Revision $revision
     }
 
     $targets = @(
@@ -382,6 +377,8 @@ $summary.Add("Session: $sessionName | $Configuration | elapsed: $elapsed s")
 $summary.Add("Revision: $revision")
 $coverageMode = if ($EnforceCoverage) { 'REQUIRED (95% line / 90% branch per assembly)' } else { 'REPORT ONLY (not acceptance)' }
 $summary.Add("Coverage enforcement: $coverageMode")
+$restoreMode = if ($LockedRestore) { 'LOCKED (NuGet --locked-mode)' } else { 'UNLOCKED (lockfile baseline not yet enforced)' }
+$summary.Add("Dependency restore: $restoreMode")
 $summary.Add("Environment: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription) | PowerShell $($PSVersionTable.PSVersion)")
 foreach ($step in $steps) {
     $summary.Add("  $($step.Name): $($step.Status) | $($step.Detail)")

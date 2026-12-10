@@ -249,3 +249,19 @@ Remaining gates are committed/reviewed dependency locks and locked
 restore, legacy linked-label pivot review, live Aspire and authorized
 Copilot CLI acceptance, and production security readiness. No production
 release or final Linux acceptance is inferred from this Windows result.
+
+## Main strict-default verification and dependency lock baseline
+
+Consolidated main 136900ef passed local Windows session
+20261210-213111274: 15/15 phases, 853/853 tests, 69.87 s,
+required coverage 95/90 met by all five measured assemblies.
+The default gate is confirmed. See docs/coverage-hardening.md.
+
+Begin feature/dependency-lockfiles from this validated main. No NuGet
+lockfiles were committed at this baseline. Improve the lockfile
+inventory/evidence collection and ensure the package audit does not
+implicitly restore a second graph. Review the actual generated lockfiles
+from the validated session, then commit that graph and enforce locked
+restore. Do not construct lockfiles from central version declarations or
+copy them from an earlier platform revision. See
+docs/dependency-lockfiles.md. CI remains disabled.

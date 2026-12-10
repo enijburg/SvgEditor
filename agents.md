@@ -274,3 +274,12 @@ revision-bound gap archive, and all mandatory browser tests. Do not
 change filters, reduce thresholds, or bypass a gate to accept a change.
 The native component harness retains only its documented local BL0006
 exception. CI remains owner-disabled.
+
+## Dependency lockfiles
+
+Review and commit actual NuGet-generated lockfiles for the complete
+solution before enabling the locked-restore default. Do not hand-author
+resolved dependency versions or content hashes. Derive the lockfile
+inventory from SvgEditor.slnx, retain revision/hash evidence and audit
+the explicitly restored graph without another implicit restore. Keep
+dependency changes separate from coverage or application changes.

@@ -326,3 +326,13 @@ review, live Aspire resource startup/service discovery, live authorized
 Copilot CLI acceptance and production security readiness remain separate.
 The final strict result is a Windows result; do not claim a Linux
 validation of this revision. CI remains disabled.
+
+## Consolidated main — default gate verification
+
+Revision 136900efaad758c0698a79eb6b75b1976746bd88 passed Windows session
+20261210-213111274 with the normal validation invocation (no switches).
+All 15 phases and 853 tests passed in 69.87 s. The summary explicitly
+reported REQUIRED coverage enforcement, with all five assemblies meeting
+both thresholds. The rates are unchanged from strict acceptance at
+6dfe9660. The coverage-hardening workstream and its consolidation are
+complete. CI remains disabled.
