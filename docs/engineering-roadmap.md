@@ -43,3 +43,14 @@ https://github.com/enijburg/SvgEditor/actions/runs/48621284889
 Document persistence and fidelity: feature/document-persistence-fidelity.
 Explicit typed JSON storage, stable identities, namespace-aware XML import/export,
 structured source preservation and restore-error feedback implemented. See ADR-009.
+
+Document persistence revision e7a7f573: Windows session 20261210-190313781,
+21.88 s, all 11 phases PASS, 285 tests (230 Web, 55 API). Web coverage 63.57% line /
+63.74% branch, API 82.34% / 64.63%. Windows and Linux CI PASS:
+https://github.com/enijburg/SvgEditor/actions/runs/48623447465.
+
+Architecture boundaries: feature/architecture-boundaries. Core, Application and
+Contracts assemblies, shared typed Copilot protocol, mandatory dependency graph
+validation and per-module coverage implemented. See ADR-010. Atomic mutations,
+namespace normalization, slice-level boundary refinements and browser validation
+are not accepted by assembly extraction alone.

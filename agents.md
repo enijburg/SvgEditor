@@ -184,3 +184,17 @@ Before submitting any change:
 - [ ] SVG export produces well-formed XML.
 - [ ] `agents.md` updated if architectural rules change.
 - [ ] Relevant ADR created or updated in `docs/adr/` if a significant decision was made.
+
+---
+
+## 12. Assembly boundaries (ADR-010)
+
+The production project structure and allowed dependencies in SolutionStructure.md
+and scripts/Test-Architecture.ps1 supersede the original single-Web-project layout
+above. Core owns domain models/geometry/XML; Application owns editing state and
+vertical slices; Contracts owns the shared Copilot wire protocol; Web owns UI and
+browser adapters; API owns server-side Copilot hosting. Core, Application and
+Contracts are BCL-only libraries. Do not introduce reverse references or duplicate
+wire DTOs. Existing namespace prefixes are transitional and do not determine
+assembly ownership. The mandatory architecture phase and compiled boundary tests
+must pass. Keep the existing test suite intact and report module coverage separately.

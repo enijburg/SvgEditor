@@ -36,3 +36,10 @@ Interactive validation uses the same numbered, animated Braille progress display
 as MyFinancials, with elapsed times and a copyable final summary. Native command
 output is written to the phase logs; failures print the last 30 log lines.
 Use `-NoProgress` for plain, non-animated output. CI automatically uses plain output.
+
+## Architecture
+
+Core and Application are platform-independent editing libraries; Contracts owns
+one typed Copilot protocol used by the browser and API. The validation script
+includes the mandatory project dependency graph check and measures Core,
+Application, Web and API coverage separately. See [SolutionStructure.md](SolutionStructure.md).

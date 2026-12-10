@@ -23,7 +23,7 @@ $sessionName = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmssfff')
 $session = Join-Path $root "artifacts/validation/$sessionName"
 New-Item -ItemType Directory -Path $session -Force | Out-Null
 $startedUtc = [DateTime]::UtcNow
-$stepNames = @('sdk', 'sdk-info', 'restore', 'audit')
+$stepNames = @('sdk', 'sdk-info', 'architecture', 'restore', 'audit')
 if ($VerifyFormat) { $stepNames += 'format' }
 $stepNames += @('build', 'lockfiles', 'test-web', 'coverage-web', 'test-api', 'coverage-api', 'coverage')
 $steps = @($stepNames | ForEach-Object {
@@ -225,6 +225,9 @@ try {
     if ($LASTEXITCODE -ne 0) { $revision = $null }
     Invoke-Phase 'sdk' @('--version')
     Invoke-Phase 'sdk-info' @('--info')
+    Invoke-Phase -Name 'architecture' -Work {
+        & (Join-Path $PSScriptRoot 'Test-Architecture.ps1')
+    }
     $restore = @('restore', 'SvgEditor.slnx')
     if ($LockedRestore) { $restore += '--locked-mode' }
     Invoke-Phase 'restore' $restore
@@ -245,8 +248,8 @@ try {
     }
 
     $targets = @(
-        @{ Name = 'web'; Project = 'tst/SvgEditor.Web.Tests/SvgEditor.Web.Tests.csproj'; Module = 'SvgEditor.Web' },
-        @{ Name = 'api'; Project = 'tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj'; Module = 'SvgEditor.Api' }
+        @{ Name = 'web'; Project = 'tst/SvgEditor.Web.Tests/SvgEditor.Web.Tests.csproj'; Modules = @('SvgEditor.Core', 'SvgEditor.Application', 'SvgEditor.Web') },
+        @{ Name = 'api'; Project = 'tst/SvgEditor.Api.Tests/SvgEditor.Api.Tests.csproj'; Modules = @('SvgEditor.Api') }
     )
     foreach ($target in $targets) {
         $testDirectory = Join-Path $session ('tests/' + $target.Name)
@@ -274,21 +277,23 @@ try {
             }
             Write-Host "Coverage attachment: $($report.FullName)"
             [xml]$coverage = Get-Content -LiteralPath $report.FullName -Raw
-            $package = @($coverage.coverage.packages.package | Where-Object { $_.name -eq $target.Module })
-            if ($package.Count -ne 1) { throw "Coverage module $($target.Module) missing or ambiguous" }
-            $lines = @($package[0].classes.class | ForEach-Object { $_.lines.line } | Where-Object { $_ -is [System.Xml.XmlElement] })
-            if ($lines.Count -eq 0) { throw "No measured lines for $($target.Module)" }
-            $lineRate = [double]::Parse($package[0].GetAttribute('line-rate'), [Globalization.CultureInfo]::InvariantCulture)
-            $branchRate = [double]::Parse($package[0].GetAttribute('branch-rate'), [Globalization.CultureInfo]::InvariantCulture)
-            $linePercent = [Math]::Round($lineRate * 100, 2)
-            $branchPercent = [Math]::Round($branchRate * 100, 2)
-            Write-Host "$($target.Module): line $linePercent%; branch $branchPercent%"
-            $coverageResults.Add([pscustomobject]@{
-                module = $target.Module
-                linePercent = $linePercent
-                branchPercent = $branchPercent
-                meetsTarget = ($lineRate -ge 0.95 -and $branchRate -ge 0.90)
-            })
+            foreach ($module in $target.Modules) {
+                $package = @($coverage.coverage.packages.package | Where-Object { $_.name -eq $module })
+                if ($package.Count -ne 1) { throw "Coverage module $($module) missing or ambiguous" }
+                $lines = @($package[0].classes.class | ForEach-Object { $_.lines.line } | Where-Object { $_ -is [System.Xml.XmlElement] })
+                if ($lines.Count -eq 0) { throw "No measured lines for $($module)" }
+                $lineRate = [double]::Parse($package[0].GetAttribute('line-rate'), [Globalization.CultureInfo]::InvariantCulture)
+                $branchRate = [double]::Parse($package[0].GetAttribute('branch-rate'), [Globalization.CultureInfo]::InvariantCulture)
+                $linePercent = [Math]::Round($lineRate * 100, 2)
+                $branchPercent = [Math]::Round($branchRate * 100, 2)
+                Write-Host "$($module): line $linePercent%; branch $branchPercent%"
+                $coverageResults.Add([pscustomobject]@{
+                    module = $module
+                    linePercent = $linePercent
+                    branchPercent = $branchPercent
+                    meetsTarget = ($lineRate -ge 0.95 -and $branchRate -ge 0.90)
+                })
+            }
         }
     }
     Invoke-Phase -Name 'coverage' -Work {
