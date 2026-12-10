@@ -62,8 +62,22 @@ public sealed class EditorContextBuilder(EditorState editorState)
             Y = bbox?.Y,
             Width = bbox?.Width,
             Height = bbox?.Height,
-            Fill = element.Attributes.GetValueOrDefault("fill"),
-            Stroke = element.Attributes.GetValueOrDefault("stroke")
+            Fill = SafePaint(element.Attributes.GetValueOrDefault("fill")),
+            Stroke = SafePaint(element.Attributes.GetValueOrDefault("stroke"))
+        };
+    }
+    private static string? SafePaint(string? value)
+    {
+        if (value is not { Length: > 0 and <= 32 })
+            return null;
+        if (value[0] == '#')
+            return value.Length is 4 or 7 or 9 && value.AsSpan(1).ToArray().All(char.IsAsciiHexDigit) ? value : null;
+        return value.ToLowerInvariant() switch
+        {
+            "black" or "white" or "red" or "green" or "blue" or "yellow" or "cyan" or "magenta" or
+            "orange" or "purple" or "pink" or "brown" or "gray" or "grey" or "navy" or "teal" or
+            "lime" or "aqua" or "maroon" or "olive" or "silver" or "fuchsia" or "transparent" or "none" => value,
+            _ => null
         };
     }
 }

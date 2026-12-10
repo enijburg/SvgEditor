@@ -342,7 +342,7 @@ public sealed class CopilotPlanningServiceToolTests
         Assert.IsNotNull(command);
         Assert.AreEqual("rect-1", command.ElementId);
         Assert.AreEqual("#0000FF", command.Fill);
-        Assert.AreEqual("Set rectangle fill to blue.", response.Summary);
+        Assert.AreEqual("Set fill of rect-1 to #0000FF.", response.Summary);
     }
 
     [TestMethod]

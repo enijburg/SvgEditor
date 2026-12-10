@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using SvgEditor.Api.Contracts;
+using SvgEditor.Api.Security;
 
 namespace SvgEditor.Api.Services;
 
@@ -17,11 +18,8 @@ public sealed partial class CommandValidationService
         "border", "center", "left", "right", "top", "bottom"
     };
 
-    [GeneratedRegex(@"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")]
+    [GeneratedRegex(@"\A#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\z")]
     private static partial Regex HexColorPattern();
-
-    [GeneratedRegex(@"^[a-zA-Z][a-zA-Z0-9_\-]*$")]
-    private static partial Regex SafeIdPattern();
 
     private static readonly HashSet<string> NamedColors = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -34,23 +32,30 @@ public sealed partial class CommandValidationService
     {
         var issues = new List<string>();
 
-        if (commands.Count == 0)
+        if (commands is null || commands.Count == 0)
         {
             issues.Add("No commands provided.");
             return new ValidationInfo { IsValid = false, Issues = issues };
         }
 
-        var knownElementIds = new HashSet<string>(context.Elements.Select(e => e.Id));
+        if (commands.Count > CopilotRequestPolicy.MaximumCommands || !CopilotRequestPolicy.ValidateContext(context))
+            return new ValidationInfo { IsValid = false, Issues = ["Command limit exceeded or invalid document context."] };
+
+        var knownElementIds = new HashSet<string>(context.Selection, StringComparer.Ordinal);
+        var elements = context.Elements.ToDictionary(element => element.Id, StringComparer.Ordinal);
 
         foreach (var command in commands)
         {
-            ValidateCommand(command, knownElementIds, issues);
+            if (command is null)
+                issues.Add("Command must not be null.");
+            else
+                ValidateCommand(command, knownElementIds, elements, issues);
         }
 
         return new ValidationInfo { IsValid = issues.Count == 0, Issues = issues };
     }
 
-    private static void ValidateCommand(SvgCommand command, HashSet<string> knownElementIds, List<string> issues)
+    private static void ValidateCommand(SvgCommand command, HashSet<string> knownElementIds, Dictionary<string, ElementSummary> elements, List<string> issues)
     {
         switch (command)
         {
@@ -62,8 +67,7 @@ public sealed partial class CommandValidationService
             case SetStrokeCommand setStroke:
                 ValidateElementId(setStroke.ElementId, knownElementIds, issues);
                 ValidateColor(setStroke.Stroke, "Stroke", issues);
-                if (setStroke.Width < 0)
-                    issues.Add("Stroke width must not be negative.");
+                ValidateStrokeWidth(setStroke.Width, issues);
                 break;
 
             case MoveElementCommand moveElement:
@@ -73,13 +77,17 @@ public sealed partial class CommandValidationService
                 break;
 
             case MoveSelectionCommand moveSelection:
+                if (knownElementIds.Count == 0)
+                    issues.Add("Selection must not be empty.");
                 ValidateCoordinate(moveSelection.Dx, "Dx", issues);
                 ValidateCoordinate(moveSelection.Dy, "Dy", issues);
                 break;
 
             case AlignSelectionCommand alignSelection:
+                if (knownElementIds.Count == 0)
+                    issues.Add("Selection must not be empty.");
                 if (!ValidAlignments.Contains(alignSelection.Alignment))
-                    issues.Add($"Invalid alignment '{alignSelection.Alignment}'. Valid values: {string.Join(", ", ValidAlignments)}.");
+                    issues.Add("Invalid alignment.");
                 break;
 
             case AddArrowBetweenSelectionCommand addArrow:
@@ -94,20 +102,26 @@ public sealed partial class CommandValidationService
 
                 if (addArrow.Stroke is not null)
                     ValidateColor(addArrow.Stroke, "Stroke", issues);
-                if (addArrow.StrokeWidth is < 0)
-                    issues.Add("Stroke width must not be negative.");
+                if (addArrow.StrokeWidth is { } width)
+                    ValidateStrokeWidth(width, issues);
                 if (addArrow.StrokeDashArray is not null)
                     ValidateStrokeDashArray(addArrow.StrokeDashArray, issues);
                 if (addArrow.SourceAnchor is not null && !ValidAnchors.Contains(addArrow.SourceAnchor))
-                    issues.Add($"Invalid sourceAnchor '{addArrow.SourceAnchor}'. Valid values: {string.Join(", ", ValidAnchors)}.");
+                    issues.Add("Invalid sourceAnchor.");
                 if (addArrow.TargetAnchor is not null && !ValidAnchors.Contains(addArrow.TargetAnchor))
-                    issues.Add($"Invalid targetAnchor '{addArrow.TargetAnchor}'. Valid values: {string.Join(", ", ValidAnchors)}.");
+                    issues.Add("Invalid targetAnchor.");
 
                 break;
 
             case PlaceTextOnLineCommand placeTextOnLine:
                 ValidateElementId(placeTextOnLine.LineElementId, knownElementIds, issues);
                 ValidateElementId(placeTextOnLine.TextElementId, knownElementIds, issues);
+                if (placeTextOnLine.LineElementId is { } lineId && elements.TryGetValue(lineId, out var line) &&
+                    line.Type is not ("line" or "path"))
+                    issues.Add("Label source must be a line or path.");
+                if (placeTextOnLine.TextElementId is { } textId && elements.TryGetValue(textId, out var text) &&
+                    text.Type != "text")
+                    issues.Add("Label target must be text.");
                 if (!string.IsNullOrWhiteSpace(placeTextOnLine.LineElementId) &&
                     !string.IsNullOrWhiteSpace(placeTextOnLine.TextElementId) &&
                     string.Equals(placeTextOnLine.LineElementId, placeTextOnLine.TextElementId, StringComparison.Ordinal))
@@ -118,7 +132,7 @@ public sealed partial class CommandValidationService
                 break;
 
             default:
-                issues.Add($"Unknown command type: {command.GetType().Name}");
+                issues.Add("Unknown command type.");
                 break;
         }
     }
@@ -131,15 +145,15 @@ public sealed partial class CommandValidationService
             return;
         }
 
-        if (!SafeIdPattern().IsMatch(elementId) && !Guid.TryParse(elementId, out _))
+        if (!CopilotRequestPolicy.IsIdentifier(elementId))
         {
-            issues.Add($"Element ID '{elementId}' contains invalid characters.");
+            issues.Add("Element ID contains invalid characters.");
             return;
         }
 
         if (!knownElementIds.Contains(elementId))
         {
-            issues.Add($"Element '{elementId}' not found in the document.");
+            issues.Add("Element not found in the selected document context.");
         }
     }
 
@@ -151,10 +165,17 @@ public sealed partial class CommandValidationService
             return;
         }
 
-        if (!HexColorPattern().IsMatch(color) && !NamedColors.Contains(color))
-        {
-            issues.Add($"Invalid {fieldName.ToLowerInvariant()} color value '{color}'.");
-        }
+        if (!IsSafeColor(color))
+            issues.Add($"Invalid {fieldName.ToLowerInvariant()} color value.");
+    }
+
+    internal static bool IsSafeColor(string? color) =>
+        color is { Length: > 0 and <= 32 } && (HexColorPattern().IsMatch(color) || NamedColors.Contains(color));
+
+    private static void ValidateStrokeWidth(double value, List<string> issues)
+    {
+        if (!double.IsFinite(value) || value < 0 || value > CopilotRequestPolicy.MaximumStrokeWidth)
+            issues.Add("Stroke width must be finite, non-negative and within range.");
     }
 
     private static void ValidateCoordinate(double value, string fieldName, List<string> issues)
@@ -170,7 +191,7 @@ public sealed partial class CommandValidationService
         }
     }
 
-    [GeneratedRegex(@"^\d+(\.\d+)?(\s*[,\s]\s*\d+(\.\d+)?)*$")]
+    [GeneratedRegex(@"\A[0-9]+(\.[0-9]+)?([ ,]+[0-9]+(\.[0-9]+)?)*\z")]
     private static partial Regex StrokeDashArrayPattern();
 
     private static void ValidateStrokeDashArray(string value, List<string> issues)
@@ -181,9 +202,11 @@ public sealed partial class CommandValidationService
             return;
         }
 
-        if (!StrokeDashArrayPattern().IsMatch(value))
-        {
-            issues.Add($"Invalid stroke-dasharray value '{value}'. Expected space or comma-separated numbers (e.g. '8 4').");
-        }
+        if (value.Length > 256 || !StrokeDashArrayPattern().IsMatch(value) ||
+            value.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries).Any(part =>
+                !double.TryParse(part, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var number) ||
+                !double.IsFinite(number) || number > CopilotRequestPolicy.MaximumGeometry))
+            issues.Add("Invalid stroke-dasharray value. Expected bounded non-negative numbers.");
     }
 }

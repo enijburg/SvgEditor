@@ -3,9 +3,10 @@ using Microsoft.Extensions.AI;
 
 namespace SvgEditor.Api.Services;
 
-internal sealed class CopilotSessionRunner(ILogger<CopilotPlanningService> logger) : ICopilotSessionRunner
+internal sealed class CopilotSessionRunner : ICopilotSessionRunner
 {
     private CopilotClient? _client;
+    private string? _workingDirectory;
     private readonly SemaphoreSlim _clientLock = new(1, 1);
 
     public async Task EnsureStartedAsync(CancellationToken cancellationToken)
@@ -16,10 +17,15 @@ internal sealed class CopilotSessionRunner(ILogger<CopilotPlanningService> logge
             if (_client is not null)
                 return;
 
-            var candidate = new CopilotClient(new CopilotClientOptions { Logger = logger });
+            _workingDirectory ??= Directory.CreateTempSubdirectory("svgeditor-copilot-").FullName;
+            var candidate = new CopilotClient(new CopilotClientOptions
+            {
+                Cwd = _workingDirectory,
+                LogLevel = "error"
+            });
             try
             {
-                await candidate.StartAsync();
+                await candidate.StartAsync(cancellationToken);
                 _client = candidate;
             }
             catch
@@ -54,6 +60,8 @@ internal sealed class CopilotSessionRunner(ILogger<CopilotPlanningService> logge
         var assistantContent = "";
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        var allowedTools = tools.Select(tool => tool.Name).ToHashSet(StringComparer.Ordinal);
+
         await using var session = await client.CreateSessionAsync(new SessionConfig
         {
             Model = "gpt-4.1",
@@ -64,8 +72,13 @@ internal sealed class CopilotSessionRunner(ILogger<CopilotPlanningService> logge
             },
             Tools = tools,
             AvailableTools = tools.Select(t => t.Name).ToList(),
-            OnPermissionRequest = PermissionHandler.ApproveAll,
-        });
+            OnPermissionRequest = (request, _) => Task.FromResult(new PermissionRequestResult
+            {
+                Kind = IsAllowedPermission(request.Kind, request.ToolName, allowedTools)
+                    ? PermissionRequestResultKind.Approved
+                    : PermissionRequestResultKind.DeniedByRules
+            }),
+        }, cancellationToken);
 
         using var errorCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         errorCts.CancelAfter(TimeSpan.FromSeconds(30));
@@ -88,17 +101,20 @@ internal sealed class CopilotSessionRunner(ILogger<CopilotPlanningService> logge
                 case SessionIdleEvent:
                     done.TrySetResult();
                     break;
-                case SessionErrorEvent err:
-                    done.TrySetException(new InvalidOperationException(err.Data.Message ?? "Unknown session error"));
+                case SessionErrorEvent:
+                    done.TrySetException(new InvalidOperationException("Copilot session error."));
                     break;
             }
         });
 
-        await session.SendAsync(new MessageOptions { Prompt = prompt });
+        await session.SendAsync(new MessageOptions { Prompt = prompt }, errorCts.Token);
         await done.Task;
 
         return assistantContent;
     }
+
+    internal static bool IsAllowedPermission(string? kind, string? toolName, IReadOnlySet<string> allowedTools) =>
+        kind == "custom_tool" && toolName is not null && allowedTools.Contains(toolName);
 
     public async ValueTask DisposeAsync()
     {
@@ -117,5 +133,11 @@ internal sealed class CopilotSessionRunner(ILogger<CopilotPlanningService> logge
         }
 
         _clientLock.Dispose();
+        if (_workingDirectory is not null)
+        {
+            try { Directory.Delete(_workingDirectory, recursive: true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 }
