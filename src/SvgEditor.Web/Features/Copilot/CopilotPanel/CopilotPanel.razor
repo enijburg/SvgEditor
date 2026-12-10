@@ -6,6 +6,7 @@
 @inject CopilotCommandApplier CommandApplier
 @inject EditorState EditorState
 @inject NavigationManager Navigation
+@implements IDisposable
 
 <div class="copilot-panel">
     <h5 class="copilot-title">✨ Copilot</h5>
@@ -136,6 +137,16 @@
     {
         _credential = "";
         OnDismissClicked();
+    }
+
+    protected override void OnInitialized() => EditorState.OnStateChanged += OnEditorStateChanged;
+
+    private void OnEditorStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        EditorState.OnStateChanged -= OnEditorStateChanged;
+        _credential = "";
     }
 
     private string _prompt = "";

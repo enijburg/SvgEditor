@@ -17,7 +17,8 @@ public sealed class CommandValidationServiceTests
         Elements = elementIds.Select(id => new ElementSummary
         {
             Id = id,
-            Type = "rect",
+            Type = id.StartsWith("line-", StringComparison.Ordinal) ? "line" :
+                id.StartsWith("text-", StringComparison.Ordinal) ? "text" : "rect",
             X = 10,
             Y = 20,
             Width = 100,
