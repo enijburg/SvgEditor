@@ -64,3 +64,12 @@ Document transactions: feature/document-transactions. Detached-draft commits,
 monotonic revision/document identity, bounded history, gesture tokens, stale-plan
 rejection, shared style/move operations and commit-only serialized autosave.
 See ADR-011. Validation and browser-level acceptance pending.
+
+Document transaction revision 5083a70a: Windows session 20261210-191609673,
+24.58 s, 12/12 phases, 313/313 tests. Core line/branch 81.30%/78.09%,
+Application 91.29%/83.03%, Web 30.06%/30.40%, API 82.34%/64.63%.
+Windows and Linux CI PASS: https://github.com/enijburg/SvgEditor/actions/runs/48625849259.
+
+Geometry engine: feature/svg-geometry-engine. Double-precision transforms,
+SVG path grammar and analytical curve/arc bounds, nested-group coordinate-space
+editing, transform-aware selection and regression tests. See ADR-012.

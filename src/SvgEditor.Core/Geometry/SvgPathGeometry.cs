@@ -148,6 +148,8 @@ public sealed class SvgPathGeometry
         var bounds = new SvgBoundsBuilder();
         foreach (var segment in _segments)
         {
+            if (segment.Kind == 'A' && segment.Start == segment.End)
+                continue; // coincident arc endpoints omit the segment
             var a = transform.Apply(segment.Start);
             var d = transform.Apply(segment.End);
             bounds.Add(a);
@@ -181,7 +183,15 @@ public sealed class SvgPathGeometry
             }
         }
 
-        static double Extremum(double p, double q, double r) => (p - q) / (p - 2 * q + r);
+        if (!b.IsFinite) throw new FormatException("Non-finite Bezier control point.");
+        static double Extremum(double p, double q, double r)
+        {
+            var numerator = p - q;
+            var denominator = p - 2 * q + r;
+            if (!double.IsFinite(numerator) || !double.IsFinite(denominator))
+                throw new FormatException("Non-finite Bezier derivative.");
+            return numerator / denominator;
+        }
         At(Extremum(a.X, b.X, c.X));
         At(Extremum(a.Y, b.Y, c.Y));
     }

@@ -70,8 +70,10 @@ public readonly record struct SvgMatrix(double A, double B, double C, double D, 
 
         var reader = new SvgNumberReader(source);
         var result = Identity;
+        var count = 0;
         while (!reader.End)
         {
+            if (++count > 4096) throw new FormatException("SVG transform list is too large.");
             var name = reader.ReadName();
             reader.Expect('(');
             var values = new List<double>(6);
