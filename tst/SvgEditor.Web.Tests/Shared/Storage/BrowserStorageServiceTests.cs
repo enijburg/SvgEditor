@@ -10,13 +10,15 @@ public sealed class BrowserStorageServiceTests
     {
         public string? InvokedIdentifier { get; private set; }
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) =>
-            Fail<TValue>(identifier);
+        // Implement both overloads directly. BL0016 treats calls to methods
+        // on an IJSRuntime implementation as interop, even in a test double.
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            InvokedIdentifier = identifier;
+            return ValueTask.FromException<TValue>(failure);
+        }
 
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) =>
-            Fail<TValue>(identifier);
-
-        private ValueTask<TValue> Fail<TValue>(string identifier)
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args)
         {
             InvokedIdentifier = identifier;
             return ValueTask.FromException<TValue>(failure);
