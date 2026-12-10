@@ -5,7 +5,9 @@ through an ASP.NET Core API.
 
 ## Development
 
-Install the .NET SDK selected by `global.json` and PowerShell 7.
+Install .NET SDK 11.0.101 (or a newer patch in the 11.0.1xx feature band),
+the .NET 10 and ASP.NET Core 10 runtimes, and PowerShell 7.
+The current target framework remains `net10.0` until platform modernization.
 
 ```powershell
 ./scripts/Invoke-Validation.ps1

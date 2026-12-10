@@ -20,7 +20,8 @@ function Invoke-Phase([string]$Name, [string[]]$Arguments) {
 }
 Push-Location $root
 try {
-    Invoke-Phase 'sdk' @('--info')
+    Invoke-Phase 'sdk' @('--version')
+    Invoke-Phase 'sdk-info' @('--info')
     $restore = @('restore', 'SvgEditor.slnx')
     if ($LockedRestore) { $restore += '--locked-mode' }
     Invoke-Phase 'restore' $restore
