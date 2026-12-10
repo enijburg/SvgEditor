@@ -130,7 +130,7 @@ public sealed class CopilotEndpointsTests
     {
         using var response = await _client.PostAsJsonAsync("/api/copilot/plan", Request());
         Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
-        Assert.IsTrue(response.Headers.CacheControl?.NoStore == true);
+        Assert.AreEqual<bool?>(true, response.Headers.CacheControl?.NoStore);
         var result = await response.Content.ReadFromJsonAsync<PlanResponse>();
         Assert.IsNotNull(result);
         Assert.IsTrue(result.Validation.IsValid);
