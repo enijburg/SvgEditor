@@ -321,7 +321,7 @@ public sealed class CopilotPanelInteractionTests
         Assert.Contains("document or selection has changed", snapshot.Text);
         Assert.IsFalse(snapshot.AllNodes.Any(node => node.Attr("class") == "copilot-apply-btn"));
         Assert.AreEqual("#ff0000", state.Document!.FindById("a")!.Attributes["fill"]);
-        Assert.AreEqual(151d, ((SvgRect)state.Document.FindById("b")!).X);
+        Assert.AreEqual(151d, ((SvgRect)state.Document!.FindById("b")!).X);
         Assert.AreEqual(1, state.History.UndoCount);
     }
 }

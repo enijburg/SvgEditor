@@ -175,3 +175,61 @@ coverage filters, thresholds, CI configuration and main remain unchanged.
 Measure API coverage before claiming its target is met. After API
 validation, prioritize native component interaction/lifecycle tests for the
 Web module.
+
+## Increment 3 — local acceptance
+
+Revision ba99c81ace42af69345603e434dcbe1d145fe747; Windows session
+20261210-210634193; Release; 70.48 s; SDK 11.0.101. All 15 phases passed:
+594 Web/Core/Application, 130 API/Contracts, 18 Chromium (742 total).
+No failures or skips.
+
+| Assembly | Line % | Branch % | Meets 95/90 |
+|---|---:|---:|---|
+| Core | 98.56 | 91.56 | Yes |
+| Application | 98.34 | 91.26 | Yes |
+| Web | 41.89 | 40.22 | No |
+| API | 97.14 | 93.60 | Yes |
+| Contracts | 95.10 | 93.01 | Yes |
+
+API gained 13.67 line and 28.79 branch percentage points. All 37
+new deterministic lifecycle cases passed. Live SDK/CLI acceptance remains
+separate. Web is the only module below target.
+
+## Increment 4 — native Web component interaction
+
+The previously verified diagnostic archive identified CanvasPage,
+CopilotPanel, Toolbar and LayersPanel as the main Web gaps. Web production
+code has not changed since that archive; the aggregate rate is unchanged.
+
+Added a test-only ComponentTestHost using the native Blazor Renderer.
+It mounts the actual Razor components with the real application mediator,
+validators, editor state, history, context builder and command applier.
+The fake browser JS runtime and HTTP handler isolate external I/O, not
+document editing. Call public JS-invokable canvas callbacks on the renderer
+dispatcher and dispatch actual rendered event-handler IDs for UI events.
+Read current frames rather than using reflection to call private methods.
+The harness is intentionally not an HTML DOM or browser emulator.
+
+| Component | New cases |
+|---|---:|
+| CanvasPage | 34 |
+| Toolbar and StylePanel | 23 |
+| CopilotPanel | 29 |
+| LayersPanel | 11 |
+| Total | 97 |
+
+Assertions cover gesture history, all eight resize handles, selection,
+keyboard actions, restore and initialization recovery, callback disposal,
+file import/export and explicit approval, document creation, style edits,
+Copilot preview/approval races, safe errors, layer protection and managed
+connector relationships. Synthetic HTTP responses use the real DTOs.
+Bounded task synchronization covers in-flight requests.
+
+The native Renderer frame API is framework-version-sensitive; the BL0006
+warning is explicitly suppressed only around the test harness that uses it
+(ADR-018). No production analyzer changes, coverage exclusions, package
+changes or lowered coverage thresholds. Keep the existing 18 Playwright
+tests mandatory. Expected 691 Web/Core/Application + 130 API/Contracts
++ 18 Chromium = 839 tests. Native interaction harness and new cases require
+local compilation and execution. Do not claim Web reaches 95/90 until
+the collector reports that result. CI remains disabled; main is unchanged.

@@ -58,8 +58,8 @@ public sealed class ToolbarInteractionTests
 
         Assert.AreNotEqual(oldId, state.DocumentId);
         Assert.IsNotNull(state.Document!.FindById("new"));
-        Assert.IsNull(state.Document.FindById("a"));
-        Assert.AreEqual(300d, state.Document.Width);
+        Assert.IsNull(state.Document!.FindById("a"));
+        Assert.AreEqual(300d, state.Document!.Width);
         Assert.IsFalse(state.History.CanUndo);
         var snapshot = await toolbar.SnapshotAsync();
         Assert.AreEqual(restricted, snapshot.Text.Contains("Some SVG content is restricted", StringComparison.Ordinal));
@@ -91,7 +91,7 @@ public sealed class ToolbarInteractionTests
         };
         var toolbar = await host.MountAsync<Toolbar>();
         await Open(toolbar);
-        Assert.IsTrue(original.ContentEquals(state.Document));
+        Assert.IsTrue(original.ContentEquals(state.Document!));
         Assert.AreEqual(id, state.DocumentId);
         Assert.AreEqual(revision, state.Revision);
         Assert.AreEqual(1, state.History.UndoCount);
@@ -171,7 +171,7 @@ public sealed class ToolbarInteractionTests
         }
         Assert.AreEqual(scenario is "confirm-failure" or "download-failure",
             (await toolbar.SnapshotAsync()).Text.Contains("Unable to export the SVG:", StringComparison.Ordinal));
-        Assert.IsTrue(before.ContentEquals(state.Document));
+        Assert.IsTrue(before.ContentEquals(state.Document!));
         Assert.AreEqual(revision, state.Revision);
     }
 
@@ -192,7 +192,7 @@ public sealed class ToolbarInteractionTests
         Assert.Contains("Replaces the current document and history.", (await toolbar.SnapshotAsync()).Text);
         await toolbar.ClickAsync("Cancel");
         Assert.AreEqual(id, state.DocumentId);
-        Assert.IsTrue(original.ContentEquals(state.Document));
+        Assert.IsTrue(original.ContentEquals(state.Document!));
         Assert.IsFalse((await toolbar.SnapshotAsync()).AllNodes.Any(node => node.Attr("aria-label") == "Canvas width"));
 
         await toolbar.ClickAsync("New");
@@ -205,7 +205,7 @@ public sealed class ToolbarInteractionTests
         await toolbar.ClickAsync("Create blank document");
         Assert.AreNotEqual(id, state.DocumentId);
         Assert.AreEqual("0 0 640 480", state.Document!.ViewBox);
-        Assert.IsEmpty(state.Document.Elements);
+        Assert.IsEmpty(state.Document!.Elements);
         Assert.IsFalse(state.History.CanUndo);
         CollectionAssert.AreEqual(new[] { true }, inspectorChanges.ToArray());
     }
@@ -238,6 +238,6 @@ public sealed class ToolbarInteractionTests
         Assert.IsTrue(snapshot.AllNodes.Single(node => node.Attr("title") == "Undo").Has("disabled"));
         Assert.IsFalse(snapshot.AllNodes.Single(node => node.Attr("title") == "Redo").Has("disabled"));
         await toolbar.ClickWhereAsync(node => node.Attr("title") == "Redo");
-        Assert.AreEqual(15d, ((SvgRect)state.Document.FindById("a")!).X);
+        Assert.AreEqual(15d, ((SvgRect)state.Document!.FindById("a")!).X);
     }
 }

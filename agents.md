@@ -249,3 +249,15 @@ static component rendering tests supplement but do not replace Playwright.
 Live Copilot session lifecycle coverage requires a deterministic transport
 seam; do not require real credentials or weaken permission checks in unit tests.
 CI is owner-disabled; use local validation evidence.
+
+## Native component interaction tests (ADR-018)
+
+Mount actual Razor components using the shared test-only native renderer.
+Resolve real application handlers, dispatch rendered event IDs, exercise
+public JS-invokable callbacks on the dispatcher, and isolate JS and HTTP
+with scripted test transports. Assert visible state and document/history
+invariants. Do not invoke private component methods through reflection.
+Only the version-sensitive renderer harness may locally suppress BL0006;
+do not suppress production diagnostics, change coverage filters, or reduce
+published WASM browser acceptance. The harness must be checked on framework
+upgrades. Use bounded task synchronization for in-flight I/O.

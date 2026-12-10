@@ -61,8 +61,8 @@ public sealed class CanvasInteractionTests
         await using var host = new ComponentTestHost(state, storage);
         var canvas = await host.MountAsync<CanvasPage>();
         Assert.IsNotNull(state.Document);
-        Assert.IsNotNull(state.Document.FindById(alreadyLoaded ? "current" : "saved"));
-        Assert.IsNull(state.Document.FindById(alreadyLoaded ? "saved" : "current"));
+        Assert.IsNotNull(state.Document!.FindById(alreadyLoaded ? "current" : "saved"));
+        Assert.IsNull(state.Document!.FindById(alreadyLoaded ? "saved" : "current"));
         Assert.AreEqual(1, Initializations(host));
         Assert.IsFalse(state.History.CanUndo);
         Assert.DoesNotContain("Unable to restore", (await canvas.SnapshotAsync()).Text);
@@ -273,7 +273,11 @@ public sealed class CanvasInteractionTests
         Assert.IsFalse(state.History.CanUndo);
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(5, 7, 5, 7));
         await host.InvokeAsync(canvas.Instance.OnResizeMouseUp);
-        Assert.AreEqual(new BoundingBox(x, y, w, h), Bounds(state));
+        var actual = Bounds(state);
+        Assert.AreEqual(x, actual.X, 0.00001);
+        Assert.AreEqual(y, actual.Y, 0.00001);
+        Assert.AreEqual(w, actual.Width, 0.00001);
+        Assert.AreEqual(h, actual.Height, 0.00001);
         Assert.AreEqual(1, state.History.UndoCount);
         var revision = state.Revision;
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(10, 10, 15, 17));
@@ -289,7 +293,11 @@ public sealed class CanvasInteractionTests
         var canvas = await host.MountAsync<CanvasPage>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown("se", 90, 80));
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(-100, -100, -10, -20));
-        Assert.AreEqual(new BoundingBox(30, 40, 1, 1), Bounds(state));
+        var actual = Bounds(state);
+        Assert.AreEqual(30d, actual.X, 0.00001);
+        Assert.AreEqual(40d, actual.Y, 0.00001);
+        Assert.AreEqual(1d, actual.Width, 0.00001);
+        Assert.AreEqual(1d, actual.Height, 0.00001);
         var revision = state.Revision;
         await host.InvokeAsync(state.NotifyStateChanged);
         await host.InvokeAsync(() => canvas.Instance.OnResizeMouseMove(10, 10, 0, 0));

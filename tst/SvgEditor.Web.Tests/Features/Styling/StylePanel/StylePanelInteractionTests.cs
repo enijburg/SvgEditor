@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Components;
 using SvgEditor.Web.Features.Canvas.Models;
-using SvgEditor.Web.Features.Styling.StylePanel;
 using SvgEditor.Web.Tests.Fakes;
 
 namespace SvgEditor.Web.Tests.Features.Styling.StylePanel;
@@ -13,7 +12,7 @@ public sealed class StylePanelInteractionTests
     [DataRow(true)]
     public async Task ColorChange_UsesTransactionAndShowsImportedCssConflict(bool conflictingCss)
     {
-        var element = new SvgRect { Id = "a", Width = 30, Height = 20, Attributes = new() };
+        var element = new SvgRect { Id = "a", Width = 30, Height = 20 };
         element.Attributes["fill"] = "#ff0000";
         if (conflictingCss)
             element.Attributes["style"] = "fill: red";
@@ -35,7 +34,7 @@ public sealed class StylePanelInteractionTests
     }
 
     [TestMethod]
-    [DataRow(null)]
+    [DataRow((string?)null)]
     [DataRow("")]
     public async Task EmptyColorChangeDoesNotCreateHistory(string? color)
     {

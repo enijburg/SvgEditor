@@ -1,0 +1,39 @@
+# ADR-018: Native component interaction coverage
+
+## Status
+
+Implemented; local validation pending.
+
+## Context
+
+The four non-Web assemblies exceed the 95% line / 90% branch thresholds.
+Web remains at 41.89% / 40.22%. The existing HtmlRenderer tests cover
+static rendering, while Playwright covers published WASM behavior but
+does not contribute to the native Coverlet collection.
+
+## Decision
+
+Use an isolated, test-only subclass of the ASP.NET Core Renderer to
+mount actual components, obtain current frame trees and dispatch rendered
+event handlers. Use the same application mediator, validators and
+editing services as production. Script only external JS/HTTP/storage
+boundaries. Public JS-invokable canvas methods are tested through the
+renderer dispatcher. No reflection into private methods or test hooks
+are added to production components.
+
+RenderTree inspection is version-sensitive. Scope the BL0006 diagnostic
+exception to the renderer harness only, and review it when upgrading
+ASP.NET Core. No other warning or coverage setting changes. No third-party
+component testing package is needed.
+
+## Consequences
+
+The native tests execute event callbacks, render state, document
+transactions and lifecycle paths deterministically. They do not prove
+DOM event propagation, browser layout, WASM interop, actual file dialogs
+or JavaScript behavior. The independent published-WASM Playwright suite
+remains mandatory. All tests must retain meaningful behavioral assertions;
+unreachable defensive branches are not a reason to synthesize invalid
+private state. Enforce coverage only after all assemblies satisfy the
+measured thresholds. Live Aspire and authenticated CLI acceptance
+remain independent.
