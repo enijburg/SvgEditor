@@ -43,7 +43,7 @@ internal sealed class BrowserHost : IAsyncDisposable
         WebApplication? app = null;
         try
         {
-            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
             {
                 ContentRootPath = root,
                 WebRootPath = root,
