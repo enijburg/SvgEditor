@@ -107,7 +107,7 @@ public static partial class SvgRenderPolicy
     private static XElement? ProjectUnknown(SvgUnknown element, out bool restricted)
     {
         restricted = true;
-        if (!Tags.Contains(element.Tag))
+        if (element.NamespaceUri != SvgXmlNames.SvgNamespace || !Tags.Contains(element.Tag))
             return null;
 
         var result = new XElement(Svg + element.Tag);
@@ -122,10 +122,7 @@ public static partial class SvgRenderPolicy
 
         try
         {
-            var wrapper = BoundedSvgXml.Parse(
-                "<wrapper xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink'>" +
-                element.InnerXml + "</wrapper>").Root!;
-            // The wrapper itself must be exactly the one constructed above.
+            var wrapper = SvgXmlNames.ParseFragment(element.InnerXml);
             foreach (var child in wrapper.Nodes())
                 ProjectChild(child, result, ref restricted);
             return result;
@@ -199,15 +196,27 @@ public static partial class SvgRenderPolicy
     }
 
     private static bool HasFilteredAttributes(Dictionary<string, string> source, Dictionary<string, object> target) =>
-        source.Keys.Any(key => key is not ("data-element-id" or "data-line-id") && !target.ContainsKey(key));
+        source.Keys.Any(key => key is not ("data-element-id" or "data-line-id") &&
+            !SvgXmlNames.IsNamespaceDeclaration(key) &&
+            (key == SvgXmlNames.XLinkHref
+                ? source.ContainsKey("href") || !target.ContainsKey("href")
+                : !target.ContainsKey(key)));
 
     private static Dictionary<string, object> FilterAttributes(string tag, Dictionary<string, string> source)
     {
         var result = new Dictionary<string, object>(StringComparer.Ordinal);
         foreach (var (name, rawValue) in source)
         {
-            if (TryProjectAttribute(tag, name, rawValue, out var value))
-                result[name] = value;
+            var projectedName = name;
+            if (name == SvgXmlNames.XLinkHref)
+            {
+                if (source.ContainsKey("href"))
+                    continue;
+                projectedName = "href";
+            }
+
+            if (TryProjectAttribute(tag, projectedName, rawValue, out var value))
+                result[projectedName] = value;
         }
         return result;
     }

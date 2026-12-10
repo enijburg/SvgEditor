@@ -348,14 +348,7 @@ public sealed class CopilotCommandApplier(IMediator mediator, EditorState editor
 
         newElements.Add(arrow);
 
-        editorState.Document = new SvgDocument
-        {
-            ViewBox = doc.ViewBox,
-            Width = doc.Width,
-            Height = doc.Height,
-            Elements = newElements,
-            Attributes = new Dictionary<string, string>(doc.Attributes)
-        };
+        editorState.Document = doc.WithElements(newElements);
 
         editorState.NotifyStateChanged();
     }

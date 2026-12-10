@@ -9,12 +9,12 @@ public sealed class InMemoryStorageService : IStorageService
     public Task<T?> GetAsync<T>(string key)
     {
         if (!_store.TryGetValue(key, out var json)) return Task.FromResult<T?>(default);
-        return Task.FromResult(System.Text.Json.JsonSerializer.Deserialize<T>(json));
+        return Task.FromResult(StorageJson.Deserialize<T>(json));
     }
 
     public Task SetAsync<T>(string key, T value)
     {
-        _store[key] = System.Text.Json.JsonSerializer.Serialize(value);
+        _store[key] = StorageJson.Serialize(value);
         return Task.CompletedTask;
     }
 

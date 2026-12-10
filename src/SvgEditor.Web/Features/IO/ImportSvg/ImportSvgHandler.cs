@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
@@ -7,7 +8,7 @@ namespace SvgEditor.Web.Features.IO.ImportSvg;
 
 public sealed class ImportSvgHandler : IRequestHandler<ImportSvgCommand, SvgDocument>
 {
-    private static readonly XNamespace SvgNs = "http://www.w3.org/2000/svg";
+    private static readonly XNamespace SvgNs = SvgXmlNames.SvgNamespace;
 
     public Task<SvgDocument> Handle(ImportSvgCommand request, CancellationToken cancellationToken = default)
     {
@@ -18,62 +19,107 @@ public sealed class ImportSvgHandler : IRequestHandler<ImportSvgCommand, SvgDocu
             (root.Name.Namespace != SvgNs && root.Name.Namespace != XNamespace.None))
             throw new InvalidOperationException("Invalid SVG: expected an SVG root element.");
 
-        var attrs = root.Attributes()
-            .Where(a => !a.IsNamespaceDeclaration)
-            .ToDictionary(a => a.Name.LocalName, a => a.Value);
+        // Do not silently drop stylesheet processing instructions or other unsupported
+        // top-level nodes. Unknown element content is preserved separately as XML.
+        if (xDoc.Nodes().OfType<XProcessingInstruction>().Any())
+            throw new InvalidOperationException("SVG document processing instructions are not supported.");
 
-        attrs.TryGetValue("viewBox", out var viewBox);
-
-        double.TryParse(attrs.GetValueOrDefault("width"), System.Globalization.NumberStyles.Any,
-            System.Globalization.CultureInfo.InvariantCulture, out var width);
-        double.TryParse(attrs.GetValueOrDefault("height"), System.Globalization.NumberStyles.Any,
-            System.Globalization.CultureInfo.InvariantCulture, out var height);
-
-        // Capture XML comments that appear before the root <svg> element in the document prolog
-        var prologComments = xDoc.Nodes()
-            .TakeWhile(n => n != root)
-            .OfType<XComment>()
-            .Select(c => c.Value)
-            .ToList();
-
-        // Parse child nodes of the root element, preserving comments in their original positions
-        var elements = root.Nodes()
-            .Select(node => node switch
-            {
-                XElement el => ParseElement(el),
-                XComment comment => (SvgElement)new SvgComment { Text = comment.Value },
-                _ => null
-            })
-            .Where(e => e is not null)
-            .Select(e => e!)
-            .ToList();
+        var attrs = SvgXmlNames.ReadAttributes(root);
+        var legacyNamespace = root.Name.Namespace == XNamespace.None;
+        if (legacyNamespace)
+            attrs.Remove("xmlns"); // Namespace-less legacy SVG is normalized to SVG on export.
 
         var document = new SvgDocument
         {
-            ViewBox = viewBox,
-            Width = width,
-            Height = height,
-            Elements = elements,
+            ViewBox = attrs.GetValueOrDefault("viewBox"),
+            Width = ReadDimension(attrs, "width"),
+            Height = ReadDimension(attrs, "height"),
+            Elements = ParseChildren(root, legacyNamespace, cancellationToken),
             Attributes = attrs,
-            PrologComments = prologComments
+            PrologComments = xDoc.Nodes().TakeWhile(node => node != root).OfType<XComment>()
+                .Select(comment => comment.Value).ToList(),
+            EpilogComments = xDoc.Nodes().SkipWhile(node => node != root).Skip(1).OfType<XComment>()
+                .Select(comment => comment.Value).ToList()
         };
 
+        document.ValidateIdentity();
         return Task.FromResult(document);
     }
 
-    private static SvgElement? ParseElement(XElement el)
-    {
-        var localName = el.Name.LocalName;
-        var attrs = el.Attributes()
-            .Where(a => !a.IsNamespaceDeclaration)
-            .ToDictionary(a => a.Name.LocalName, a => a.Value);
+    private static double ReadDimension(Dictionary<string, string> attrs, string name) =>
+        double.TryParse(attrs.GetValueOrDefault(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        && double.IsFinite(value) && value >= 0 ? value : 0;
 
-        // Assign a stable ID if none present
-        if (!attrs.TryGetValue("data-element-id", out var id) || string.IsNullOrEmpty(id))
+    private static List<SvgElement> ParseChildren(XElement parent, bool legacyNamespace, CancellationToken cancellationToken)
+    {
+        var children = new List<SvgElement>();
+        foreach (var node in parent.Nodes())
         {
-            id = Guid.NewGuid().ToString();
-            attrs["data-element-id"] = id;
+            cancellationToken.ThrowIfCancellationRequested();
+            switch (node)
+            {
+                case XElement element:
+                    children.Add(ParseElement(element, legacyNamespace, cancellationToken));
+                    break;
+                case XComment comment:
+                    children.Add(new SvgComment { Text = comment.Value });
+                    break;
+                case XText text when string.IsNullOrWhiteSpace(text.Value):
+                    break;
+                default:
+                    throw new InvalidOperationException("Unsupported content in an SVG document or group.");
+            }
         }
+        return children;
+    }
+
+    private static SvgElement ParseElement(XElement element, bool legacyNamespace, CancellationToken cancellationToken)
+    {
+        var localName = element.Name.LocalName;
+        var attrs = SvgXmlNames.ReadAttributes(element);
+        var namespaceUri = element.Name.NamespaceName;
+        var isSvg = namespaceUri == SvgXmlNames.SvgNamespace ||
+            (legacyNamespace && namespaceUri.Length == 0);
+        if (legacyNamespace && isSvg)
+        {
+            namespaceUri = SvgXmlNames.SvgNamespace;
+            if (attrs.GetValueOrDefault("xmlns") == "")
+                attrs.Remove("xmlns");
+        }
+
+        if (!attrs.TryGetValue("data-element-id", out var id) || string.IsNullOrWhiteSpace(id))
+            id = Guid.NewGuid().ToString();
+        attrs["data-element-id"] = id;
+
+        SvgUnknown PreserveSource() => new(localName)
+        {
+            Id = id,
+            Attributes = attrs,
+            NamespaceUri = namespaceUri,
+            InnerXml = SvgXmlNames.ReadInnerXml(element)
+        };
+
+        if (!isSvg)
+            return PreserveSource();
+
+        if (localName == "g")
+            return new SvgGroup
+            {
+                Id = id, Attributes = attrs,
+                Children = ParseChildren(element, legacyNamespace, cancellationToken)
+            };
+
+        // Rich text and other structured shapes remain intact rather than losing
+        // child elements, comments or CDATA. Their advanced editing is deferred.
+        if (localName == "text")
+        {
+            if (element.Nodes().All(node => node is XText and not XCData))
+                return new SvgText { Id = id, Attributes = attrs, Content = element.Value };
+            return PreserveSource();
+        }
+
+        if (element.Nodes().Any(node => node is not XText text || node is XCData || !string.IsNullOrWhiteSpace(text.Value)))
+            return PreserveSource();
 
         return localName switch
         {
@@ -85,28 +131,7 @@ public sealed class ImportSvgHandler : IRequestHandler<ImportSvgCommand, SvgDocu
             "polygon" => new SvgPolygon { Id = id, Attributes = attrs },
             "path" => new SvgPath { Id = id, Attributes = attrs },
             "image" => new SvgImage { Id = id, Attributes = attrs },
-            "text" => new SvgText
-            {
-                Id = id,
-                Attributes = attrs,
-                Content = el.Value
-            },
-            "g" => new SvgGroup
-            {
-                Id = id,
-                Attributes = attrs,
-                Children = el.Elements()
-                    .Select(ParseElement)
-                    .Where(e => e is not null)
-                    .Select(e => e!)
-                    .ToList()
-            },
-            _ => new SvgUnknown(localName)
-            {
-                Id = id,
-                Attributes = attrs,
-                InnerXml = string.Concat(el.Nodes().Select(n => n.ToString()))
-            }
+            _ => PreserveSource()
         };
     }
 }

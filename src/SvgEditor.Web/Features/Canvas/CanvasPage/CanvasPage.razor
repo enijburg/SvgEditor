@@ -19,6 +19,10 @@
 <div class="canvas-page">
     <Toolbar />
     <div class="canvas-area">
+        @if (_restoreError is not null && EditorState.Document is null)
+        {
+            <p role="alert" class="text-warning">@_restoreError</p>
+        }
         @if (EditorState.Document is not null)
         {
             <svg id="canvas-svg"
@@ -57,6 +61,7 @@
 </div>
 
 @code {
+    private string? _restoreError;
     private ElementReference _svgRef;
     private DotNetObjectReference<CanvasPage>? _dotNetRef;
     private bool _historyPushed;
@@ -82,9 +87,10 @@
                 EditorState.Document = saved;
             }
         }
-        catch
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or JSException or InvalidOperationException)
         {
-            // Ignore storage errors on startup
+            // Preserve the saved value so the user can recover it; never silently replace it.
+            _restoreError = "Unable to restore the saved SVG document. Reopen the original SVG file.";
         }
     }
 

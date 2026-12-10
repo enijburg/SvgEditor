@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.JSInterop;
 
 namespace SvgEditor.Web.Shared.Storage;
@@ -9,12 +8,12 @@ public sealed class BrowserStorageService(IJSRuntime jsRuntime) : IStorageServic
     {
         var json = await jsRuntime.InvokeAsync<string?>("svgEditorStorage.getItem", key);
         if (json is null) return default;
-        return JsonSerializer.Deserialize<T>(json);
+        return StorageJson.Deserialize<T>(json);
     }
 
     public async Task SetAsync<T>(string key, T value)
     {
-        var json = JsonSerializer.Serialize(value);
+        var json = StorageJson.Serialize(value);
         await jsRuntime.InvokeVoidAsync("svgEditorStorage.setItem", key, json);
     }
 

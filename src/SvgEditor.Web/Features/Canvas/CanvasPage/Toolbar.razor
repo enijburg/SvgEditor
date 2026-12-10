@@ -87,8 +87,15 @@
             !await JSRuntime.InvokeAsync<bool>("svgEditorFile.confirmSourceExport"))
             return;
 
-        var svg = await Mediator.Send(new ExportSvgCommand(EditorState.Document));
-        await JSRuntime.InvokeVoidAsync("svgEditorFile.downloadFile", "export.svg", svg);
+        try
+        {
+            var svg = await Mediator.Send(new ExportSvgCommand(EditorState.Document));
+            await JSRuntime.InvokeVoidAsync("svgEditorFile.downloadFile", "export.svg", svg);
+        }
+        catch (Exception ex) when (ex is System.Xml.XmlException or InvalidOperationException or ArgumentException or Microsoft.JSInterop.JSException)
+        {
+            _notice = "Unable to export the SVG: " + ex.Message;
+        }
     }
 
     private async Task Undo()

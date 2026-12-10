@@ -1,5 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace SvgEditor.Web.Features.Canvas.Models;
 
+[JsonConverter(typeof(SvgElementJsonConverter))]
 public abstract class SvgElement
 {
     public string Id { get; init; } = Guid.NewGuid().ToString();

@@ -34,3 +34,12 @@ Secure preview implementation: feature/secure-svg-rendering. Bounded XML,
 allowlisted render projection, scoped DOM IDs, source-export confirmation and
 policy regression tests are implemented. Browser security tests and validation
 remain pending. See ADR-008.
+
+Windows secure-rendering revision 4ea4ffee: session 20261210-185651548, all 11 phases
+PASS, 272 tests, 24.81 s. Web coverage 59.95% line / 58.02% branch;
+API 82.34% / 64.63%. Previous revision 83945fe6 passed Windows and Linux CI.
+https://github.com/enijburg/SvgEditor/actions/runs/48621284889
+
+Document persistence and fidelity: feature/document-persistence-fidelity.
+Explicit typed JSON storage, stable identities, namespace-aware XML import/export,
+structured source preservation and restore-error feedback implemented. See ADR-009.

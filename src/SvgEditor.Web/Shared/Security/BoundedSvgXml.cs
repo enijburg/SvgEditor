@@ -29,7 +29,7 @@ public static class BoundedSvgXml
         }
 
         using var reader = CreateReader(xml);
-        return XDocument.Load(reader);
+        return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
     }
 
     private static XmlReader CreateReader(string xml) => XmlReader.Create(

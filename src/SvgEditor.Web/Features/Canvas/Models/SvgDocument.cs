@@ -1,6 +1,9 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace SvgEditor.Web.Features.Canvas.Models;
 
-public sealed class SvgDocument
+public sealed class SvgDocument : IJsonOnDeserialized
 {
     public string? ViewBox { get; init; }
     public double Width { get; init; }
@@ -13,6 +16,54 @@ public sealed class SvgDocument
     /// These are preserved from imported SVG files and re-emitted on export.
     /// </summary>
     public IReadOnlyList<string> PrologComments { get; init; } = [];
+    public IReadOnlyList<string> EpilogComments { get; init; } = [];
+
+    public void ValidateIdentity()
+    {
+        if (Elements is null || Attributes is null || PrologComments is null || EpilogComments is null)
+            throw new InvalidOperationException("Incomplete SVG document.");
+
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        ValidateElements(Elements, ids, 0);
+    }
+
+    private static void ValidateElements(List<SvgElement> elements, HashSet<string> ids, int depth)
+    {
+        if (depth > 64 || elements is null)
+            throw new InvalidOperationException("Invalid SVG element nesting.");
+
+        foreach (var element in elements)
+        {
+            if (element is null || string.IsNullOrWhiteSpace(element.Id) ||
+                element.Attributes is null || !ids.Add(element.Id))
+                throw new InvalidOperationException("SVG element identities must be present and unique.");
+            if (element is SvgGroup group)
+                ValidateElements(group.Children, ids, depth + 1);
+        }
+    }
+
+    void IJsonOnDeserialized.OnDeserialized()
+    {
+        try
+        {
+            ValidateIdentity();
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new JsonException("Invalid stored SVG document.", exception);
+        }
+    }
+
+    public SvgDocument WithElements(List<SvgElement> elements) => new()
+    {
+        ViewBox = ViewBox,
+        Width = Width,
+        Height = Height,
+        Elements = elements,
+        Attributes = new Dictionary<string, string>(Attributes),
+        PrologComments = PrologComments.ToArray(),
+        EpilogComments = EpilogComments.ToArray()
+    };
 
     public SvgElement? FindById(string id) => FindInList(Elements, id);
 
@@ -30,29 +81,9 @@ public sealed class SvgDocument
         return null;
     }
 
-    public SvgDocument DeepClone() => new SvgDocument
-    {
-        ViewBox = ViewBox,
-        Width = Width,
-        Height = Height,
-        Elements = Elements.Select(e => e.DeepClone()).ToList(),
-        Attributes = new Dictionary<string, string>(Attributes),
-        PrologComments = PrologComments
-    };
+    public SvgDocument DeepClone() => WithElements(Elements.Select(element => element.DeepClone()).ToList());
 
-    public SvgDocument RemoveElements(IReadOnlyCollection<string> ids)
-    {
-        var newElements = RemoveFromList(Elements, ids);
-        return new SvgDocument
-        {
-            ViewBox = ViewBox,
-            Width = Width,
-            Height = Height,
-            Elements = newElements,
-            Attributes = new Dictionary<string, string>(Attributes),
-            PrologComments = PrologComments
-        };
-    }
+    public SvgDocument RemoveElements(IReadOnlyCollection<string> ids) => WithElements(RemoveFromList(Elements, ids));
 
     private static List<SvgElement> RemoveFromList(List<SvgElement> elements, IReadOnlyCollection<string> ids)
     {
@@ -77,19 +108,7 @@ public sealed class SvgDocument
         return result;
     }
 
-    public SvgDocument ReplaceElement(SvgElement updated)
-    {
-        var newElements = ReplaceInList(Elements, updated);
-        return new SvgDocument
-        {
-            ViewBox = ViewBox,
-            Width = Width,
-            Height = Height,
-            Elements = newElements,
-            Attributes = new Dictionary<string, string>(Attributes),
-            PrologComments = PrologComments
-        };
-    }
+    public SvgDocument ReplaceElement(SvgElement updated) => WithElements(ReplaceInList(Elements, updated));
 
     private static List<SvgElement> ReplaceInList(List<SvgElement> elements, SvgElement updated)
     {
