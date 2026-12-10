@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented; validation pending.
+Accepted for build and regression validation; live AppHost/CLI acceptance pending.
 
 ## Context
 

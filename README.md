@@ -30,8 +30,11 @@ and [engineering roadmap](docs/engineering-roadmap.md).
 
 The validation script collects per-module line/branch coverage and generated NuGet
 lock files under `artifacts/validation/<session>`. Use `-EnforceCoverage` to
-require 95% line and 90% branch coverage per measured module. During the initial
-baseline phase the default run records coverage without enforcing those thresholds.
+require 95% line and 90% branch coverage per measured module. The default
+run records coverage without enforcing those thresholds until the remaining
+modules meet the targets. Local validation is authoritative; the repository
+owner has disabled CI. The workflow is retained for optional future use.
+See the [consolidated baseline evidence](docs/engineering-roadmap.md#consolidated-development-baseline--2026-12-10).
 
 Interactive validation uses the same numbered, animated Braille progress display
 as MyFinancials, with elapsed times and a copyable final summary. Native command

@@ -2,7 +2,7 @@
 
 ## Status
 
-Implemented; acceptance pending.
+Accepted for the development baseline (local regression PASS); see evidence below.
 
 ## Decisions
 
@@ -65,3 +65,11 @@ fidelity, rollback and history. New Chromium cases exercise the actual
 inspector, layer controls, canvas gestures, save/reimport, connector
 controls and undo/redo. Live Aspire/CLI acceptance and mandatory 95/90
 coverage enforcement remain separate gates.
+
+## Validation evidence
+
+Revision e90feebc passed local Windows session 20261210-203344475:
+15/15 phases, 511/511 cases (400 Web, 93 API, 18 Chromium), 74.07 s.
+Coverage enforcement and live Aspire/Copilot acceptance remain outstanding.
+The final capability revision is not claimed to have passed Linux. CI is
+owner-disabled; local validation is the authoritative acceptance gate.

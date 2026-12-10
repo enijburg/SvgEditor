@@ -163,3 +163,52 @@ sibling z-order, presentation controls and explicit connector creation/binding.
 All editing commands use transactional state; existing imported opaque content
 is preserved. Application and Chromium regression cases added. See ADR-017.
 Validation pending.
+
+## Consolidated development baseline — 2026-12-10
+
+All eleven workstreams have passed local regression validation. The final
+accepted source revision is e90feebcedd4c982e90ffc2f7ba2466308209b01.
+Windows session 20261210-203344475: 15/15 phases, 511/511 tests,
+74.07 s, SDK 11.0.101, net11.0, PowerShell 7.7.1. Test totals: 400
+Web/Core/Application, 93 API/Contracts, 18 Chromium; none failed or skipped.
+Restore, transitive vulnerability audit, architecture, build, lockfile
+collection and browser publication all passed.
+
+| Assembly | Line % | Branch % | Meets 95/90 |
+|---|---:|---:|---|
+| Core | 91.54 | 79.68 | No |
+| Application | 92.60 | 83.11 | No |
+| Web | 26.03 | 24.82 | No |
+| API | 83.47 | 64.81 | No |
+| Contracts | 95.10 | 93.01 | Yes |
+
+Acceptance evidence is the operator-provided local validation summary;
+GitHub Actions has been disabled by the repository owner. The existing
+workflow is retained unchanged for optional future use. Local validation
+is authoritative. Do not require or re-enable CI to accept this baseline.
+
+The development baseline is eligible for a non-forced fast-forward to main:
+main 7e60053eb436fbedd6f1c76f48eb2032477540ac is the ancestor of the validated
+52-commit feature stack. This documentation update does not modify source,
+tests, packages, scripts or workflow configuration. Preserve feature branches.
+
+### Outstanding gates and separate work
+
+- Enforced 95% line / 90% branch coverage: only Contracts meets both targets.
+  Browser functional acceptance does not count towards Coverlet coverage.
+- Live Aspire resource startup/service discovery and explicitly authorized
+  live Copilot CLI acceptance are not established by the isolated test suite.
+  Production Copilot remains disabled and production readiness is not claimed.
+- Generated dependency lockfiles are collected but still require a reviewed,
+  committed locked-restore baseline; lockfile collection PASS is not that gate.
+- Final Windows regression is verified; the final capability revision has no
+  claimed Linux run. Prior platform revision passed both Windows and Linux.
+- The historical codex/fix-label-alignment-with-arrow-on-resize branch remains
+  separate. Its additional commit remaps legacy three-argument rotate pivots
+  during resize; the validated mainline-derived handler intentionally retains
+  the existing pivot while updating the angle, with regression tests for that
+  behavior. The persistent connector model recalculates managed labels, but
+  this does not establish equivalence for legacy linked text. Review and port
+  the legacy pivot behavior separately with geometry and browser evidence;
+  do not merge the obsolete handler over the transaction/geometry boundaries.
+  No historical branch or pull request is removed or closed by consolidation.

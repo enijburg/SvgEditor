@@ -81,3 +81,8 @@ undo, layer creation/locking/hiding/export/reimport, SVG paint order, and
 manual connector creation and label binding/detachment. The inspector is
 opened by the Layers & style button, or automatically for a new document.
 These tests run through the same required browser validation phase.
+
+Local Windows session 20261210-203344475 on e90feebc passed all 18 Chromium
+cases (35 s test execution), including all four capability scenarios, with
+511 total passing cases. No skips. Local validation is authoritative; CI is
+owner-disabled. The final revision's Linux execution is not asserted.
