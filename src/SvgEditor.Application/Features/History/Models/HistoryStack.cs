@@ -2,7 +2,7 @@ using SvgEditor.Web.Features.Canvas.Models;
 
 namespace SvgEditor.Web.Features.History.Models;
 
-public sealed class HistoryStack
+internal sealed class HistoryStack
 {
     public const int DefaultCapacity = 100;
     private readonly LinkedList<HistoryEntry> _undo = new();

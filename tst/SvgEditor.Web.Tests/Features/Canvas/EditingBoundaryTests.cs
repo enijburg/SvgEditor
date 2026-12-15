@@ -21,10 +21,7 @@ public sealed class EditingBoundaryTests
     private static SvgRect Rect(string id, double x = 10) =>
         new() { Id = id, X = x, Y = 20, Width = 40, Height = 30 };
 
-    private static EditorState State(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements] }
-    };
+    private static EditorState State(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements] });
 
     private static SvgDocument Doc(EditorState state) => state.Document!;
 
@@ -41,8 +38,8 @@ public sealed class EditingBoundaryTests
         var revision = state.Revision;
         Assert.ThrowsExactly<InvalidOperationException>(() => state.BeginGesture());
         Assert.ThrowsExactly<InvalidOperationException>(() => state.Commit("Invalid", doc => doc));
-        state.RestoreHistory(state.History, redo: false);
-        state.RestoreHistory(state.History, redo: true);
+        state.RestoreHistory(redo: false);
+        state.RestoreHistory(redo: true);
         Assert.AreEqual(revision, state.Revision);
         Assert.IsNull(state.Document);
         Assert.IsFalse(state.History.CanUndo);

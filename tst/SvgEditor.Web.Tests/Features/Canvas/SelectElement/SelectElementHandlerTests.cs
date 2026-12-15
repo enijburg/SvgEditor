@@ -6,10 +6,7 @@ namespace SvgEditor.Web.Tests.Features.Canvas.SelectElement;
 [TestClass]
 public sealed class SelectElementHandlerTests
 {
-    private static EditorState CreateState(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Elements = [.. elements] }
-    };
+    private static EditorState CreateState(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Elements = [.. elements] });
 
     [TestMethod]
     public async Task Handle_SelectsSingleElement()
@@ -28,8 +25,7 @@ public sealed class SelectElementHandlerTests
     public async Task Handle_ClearsSelectionWhenNullId()
     {
         var state = CreateState(new SvgRect { Id = "r1" });
-        state.SelectedElementId = "r1";
-        state.SelectedElementIds = ["r1"];
+        state.SetSelection(["r1"], "r1");
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand(null));
@@ -42,8 +38,7 @@ public sealed class SelectElementHandlerTests
     public async Task Handle_CtrlClick_AddsToSelection()
     {
         var state = CreateState(new SvgRect { Id = "r1" }, new SvgRect { Id = "r2" });
-        state.SelectedElementId = "r1";
-        state.SelectedElementIds = ["r1"];
+        state.SetSelection(["r1"], "r1");
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r2", CtrlKey: true));
@@ -57,7 +52,7 @@ public sealed class SelectElementHandlerTests
     public async Task Handle_CtrlClick_RemovesFromSelection()
     {
         var state = CreateState(new SvgRect { Id = "r1" }, new SvgRect { Id = "r2" });
-        state.SelectedElementIds = ["r1", "r2"];
+        state.SetSelection(["r1", "r2"]);
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r1", CtrlKey: true));
@@ -72,8 +67,7 @@ public sealed class SelectElementHandlerTests
     public async Task Handle_CtrlClick_LastElementRemoved_ClearsSelectedId()
     {
         var state = CreateState(new SvgRect { Id = "r1" });
-        state.SelectedElementIds = ["r1"];
-        state.SelectedElementId = "r1";
+        state.SetSelection(["r1"], "r1");
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r1", CtrlKey: true));
@@ -86,7 +80,7 @@ public sealed class SelectElementHandlerTests
     public async Task Handle_RegularClick_ReplacesSelection()
     {
         var state = CreateState(new SvgRect { Id = "r1" }, new SvgRect { Id = "r2" }, new SvgRect { Id = "r3" });
-        state.SelectedElementIds = ["r1", "r2"];
+        state.SetSelection(["r1", "r2"]);
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r3"));
@@ -100,8 +94,7 @@ public sealed class SelectElementHandlerTests
     public async Task Handle_RegularClick_OnSelectedElement_PreservesMultiSelection()
     {
         var state = CreateState(new SvgRect { Id = "r1" }, new SvgRect { Id = "r2" });
-        state.SelectedElementIds = ["r1", "r2"];
-        state.SelectedElementId = "r1";
+        state.SetSelection(["r1", "r2"], "r1");
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r2"));
@@ -117,8 +110,7 @@ public sealed class SelectElementHandlerTests
     {
         var state = CreateState(new SvgRect { Id = "r1" }, new SvgRect { Id = "r2" }, new SvgRect { Id = "r3" });
         // Simulate fence select result: multiple elements selected, no single SelectedElementId
-        state.SelectedElementIds = ["r1", "r2"];
-        state.SelectedElementId = null;
+        state.SetSelection(["r1", "r2"], null);
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r3", CtrlKey: true));
@@ -135,8 +127,7 @@ public sealed class SelectElementHandlerTests
     {
         var state = CreateState(new SvgRect { Id = "r1" }, new SvgRect { Id = "r2" }, new SvgRect { Id = "r3" });
         // Simulate fence select result: multiple elements selected
-        state.SelectedElementIds = ["r1", "r2", "r3"];
-        state.SelectedElementId = null;
+        state.SetSelection(["r1", "r2", "r3"], null);
         var handler = new SelectElementHandler(state);
 
         await handler.Handle(new SelectElementCommand("r2", CtrlKey: true));

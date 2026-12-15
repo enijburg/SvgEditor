@@ -1,7 +1,5 @@
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Features.Canvas.UpdateElement;
-using SvgEditor.Web.Features.History.Models;
-using SvgEditor.Web.Features.History.PushHistory;
 using SvgEditor.Web.Features.History.UndoRedo;
 
 namespace SvgEditor.Web.Tests.Features.History.UndoRedo;
@@ -9,17 +7,15 @@ namespace SvgEditor.Web.Tests.Features.History.UndoRedo;
 [TestClass]
 public sealed class UndoMoveIntegrationTests
 {
-    private static (EditorState State, PushHistoryHandler Push, UpdateElementHandler Update, UndoHandler Undo, RedoHandler Redo)
+    private static (EditorState State, UpdateElementHandler Update, UndoHandler Undo, RedoHandler Redo)
         CreateHandlers(params SvgElement[] elements)
     {
-        var state = new EditorState { Document = new SvgDocument { Elements = [.. elements] } };
-        var stack = new HistoryStack();
+        var state = EditorStateFixture.Create(new SvgDocument { Elements = [.. elements] });
         return (
             state,
-            new PushHistoryHandler(state, stack),
             new UpdateElementHandler(state),
-            new UndoHandler(state, stack),
-            new RedoHandler(state, stack)
+            new UndoHandler(state),
+            new RedoHandler(state)
         );
     }
 
@@ -27,9 +23,8 @@ public sealed class UndoMoveIntegrationTests
     public async Task Undo_RestoresRectPositionAfterMove()
     {
         var rect = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20" } };
-        var (state, push, update, undo, _) = CreateHandlers(rect);
+        var (state, update, undo, _) = CreateHandlers(rect);
 
-        await push.Handle(new PushHistoryCommand("Move element"));
         await update.Handle(new UpdateElementCommand("r1", 50, 30));
 
         var moved = (SvgRect)state.Document!.FindById("r1")!;
@@ -47,9 +42,8 @@ public sealed class UndoMoveIntegrationTests
     public async Task Undo_RestoresCirclePositionAfterMove()
     {
         var circle = new SvgCircle { Id = "c1", Attributes = new Dictionary<string, string> { ["cx"] = "50", ["cy"] = "60", ["r"] = "25" } };
-        var (state, push, update, undo, _) = CreateHandlers(circle);
+        var (state, update, undo, _) = CreateHandlers(circle);
 
-        await push.Handle(new PushHistoryCommand("Move element"));
         await update.Handle(new UpdateElementCommand("c1", 10, -15));
 
         await undo.Handle(new UndoCommand());
@@ -63,13 +57,15 @@ public sealed class UndoMoveIntegrationTests
     public async Task Undo_RestoresPositionAfterMultipleIncrementalMoves()
     {
         var rect = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20" } };
-        var (state, push, update, undo, _) = CreateHandlers(rect);
+        var (state, update, undo, _) = CreateHandlers(rect);
 
-        await push.Handle(new PushHistoryCommand("Move element"));
 
-        await update.Handle(new UpdateElementCommand("r1", 5, 5));
-        await update.Handle(new UpdateElementCommand("r1", 5, 5));
-        await update.Handle(new UpdateElementCommand("r1", 5, 5));
+        var gesture = state.BeginGesture();
+        await update.Handle(new UpdateElementCommand("r1", 5, 5, gesture));
+        await update.Handle(new UpdateElementCommand("r1", 5, 5, gesture));
+        await update.Handle(new UpdateElementCommand("r1", 5, 5, gesture));
+        state.EndGesture(gesture);
+        Assert.AreEqual(1, state.History.UndoCount);
 
         var moved = (SvgRect)state.Document!.FindById("r1")!;
         Assert.AreEqual(25, moved.X);
@@ -86,9 +82,8 @@ public sealed class UndoMoveIntegrationTests
     public async Task Redo_RestoresPositionAfterUndo()
     {
         var rect = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20" } };
-        var (state, push, update, undo, redo) = CreateHandlers(rect);
+        var (state, update, undo, redo) = CreateHandlers(rect);
 
-        await push.Handle(new PushHistoryCommand("Move element"));
         await update.Handle(new UpdateElementCommand("r1", 50, 30));
 
         await undo.Handle(new UndoCommand());
@@ -103,16 +98,14 @@ public sealed class UndoMoveIntegrationTests
     public async Task UndoRedo_SnapshotsAreIndependentOfLaterMutations()
     {
         var rect = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20" } };
-        var (state, push, update, undo, _) = CreateHandlers(rect);
+        var (state, update, undo, _) = CreateHandlers(rect);
 
-        await push.Handle(new PushHistoryCommand("Move element"));
         await update.Handle(new UpdateElementCommand("r1", 50, 30));
 
         await undo.Handle(new UndoCommand());
 
         Assert.AreEqual(10, ((SvgRect)state.Document!.FindById("r1")!).X);
 
-        await push.Handle(new PushHistoryCommand("Move again"));
         await update.Handle(new UpdateElementCommand("r1", 100, 100));
 
         await undo.Handle(new UndoCommand());

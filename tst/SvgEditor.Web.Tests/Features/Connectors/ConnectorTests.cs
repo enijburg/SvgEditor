@@ -20,9 +20,7 @@ namespace SvgEditor.Web.Tests.Features.Connectors;
 [TestClass]
 public sealed class ConnectorTests
 {
-    private static EditorState NewState() => new()
-    {
-        Document = new SvgDocument
+    private static EditorState NewState() => EditorStateFixture.Create(document: new SvgDocument
         {
             Width = 800, Height = 600,
             Elements =
@@ -31,8 +29,7 @@ public sealed class ConnectorTests
                 new SvgRect { Id = "b", X = 150, Y = 20, Width = 40, Height = 20 },
                 new SvgText { Id = "label", X = 0, Y = 0, Content = "Connection" }
             ]
-        }
-    };
+        });
 
     private static ConnectorDefinition Straight => new("a", "b", ConnectorAnchor.Right,
         ConnectorAnchor.Left, ConnectorRoutingMode.Straight);
@@ -125,9 +122,7 @@ public sealed class ConnectorTests
     [TestMethod]
     public async Task NestedEndpointAndLabel_ResolveDocumentCoordinates()
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument
+        var state = EditorStateFixture.Create(document: new SvgDocument
             {
                 Elements =
                 [
@@ -137,8 +132,7 @@ public sealed class ConnectorTests
                     new SvgGroup { Id = "labels", Attributes = new() { ["transform"] = "translate(30 20) scale(2 3)" },
                         Children = [new SvgText { Id = "label", Content = "Nested" }] }
                 ]
-            }
-        };
+            });
         var id = await Create(state);
         await new BindConnectorLabelHandler(state).Handle(new BindConnectorLabelCommand("label", new ConnectorLabelBinding(id)));
         Assert.AreEqual("M 140 60 L 240 60", Path(state, id).D);
@@ -165,10 +159,10 @@ public sealed class ConnectorTests
         Assert.IsNull(state.Document!.FindById(id));
         Assert.IsNull(ConnectorMetadata.ReadLabel(Label(state)));
         Assert.AreEqual(100, Label(state).X);
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.AreEqual(Straight, ConnectorMetadata.ReadConnector(Path(state, id)));
         Assert.AreEqual(binding, ConnectorMetadata.ReadLabel(Label(state)));
-        await new RedoHandler(state, state.History).Handle(new RedoCommand());
+        await new RedoHandler(state).Handle(new RedoCommand());
         Assert.IsNull(state.Document!.FindById(id));
         Assert.IsNull(ConnectorMetadata.ReadLabel(Label(state)));
     }
@@ -302,7 +296,7 @@ public sealed class ConnectorTests
     [TestMethod]
     public async Task LegacyUnmanagedPath_RemainsIndependentlyEditable()
     {
-        var state = new EditorState { Document = new SvgDocument { Elements = [new SvgPath { Id = "legacy", D = "M 0 0 L 50 50" }] } };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [new SvgPath { Id = "legacy", D = "M 0 0 L 50 50" }] });
         await new UpdateElementHandler(state).Handle(new UpdateElementCommand("legacy", 10, 20));
         Assert.IsNull(ConnectorMetadata.ReadConnector(Path(state, "legacy")));
         Assert.AreEqual("translate(10,20)", Path(state, "legacy").Attributes["transform"]);

@@ -6,18 +6,14 @@ namespace SvgEditor.Web.Tests.Features.Canvas.DeleteElement;
 [TestClass]
 public sealed class DeleteElementHandlerTests
 {
-    private static EditorState CreateState(params SvgElement[] elements) => new EditorState
-    {
-        Document = new SvgDocument { Elements = [.. elements] }
-    };
+    private static EditorState CreateState(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Elements = [.. elements] });
 
     [TestMethod]
     public async Task Handle_DeletesSingleElement()
     {
         var rect = new SvgRect { Id = "r1" };
         var state = CreateState(rect, new SvgRect { Id = "r2" });
-        state.SelectedElementId = "r1";
-        state.SelectedElementIds = ["r1"];
+        state.SetSelection(["r1"], "r1");
         var handler = new DeleteElementHandler(state);
 
         await handler.Handle(new DeleteElementCommand(["r1"]));
@@ -34,7 +30,7 @@ public sealed class DeleteElementHandlerTests
             new SvgRect { Id = "r1" },
             new SvgRect { Id = "r2" },
             new SvgRect { Id = "r3" });
-        state.SelectedElementIds = ["r1", "r2"];
+        state.SetSelection(["r1", "r2"]);
         var handler = new DeleteElementHandler(state);
 
         await handler.Handle(new DeleteElementCommand(["r1", "r2"]));
@@ -50,8 +46,7 @@ public sealed class DeleteElementHandlerTests
     {
         var rect = new SvgRect { Id = "r1" };
         var state = CreateState(rect);
-        state.SelectedElementId = "r1";
-        state.SelectedElementIds = ["r1"];
+        state.SetSelection(["r1"], "r1");
         var handler = new DeleteElementHandler(state);
 
         await handler.Handle(new DeleteElementCommand(["r1"]));
@@ -63,7 +58,7 @@ public sealed class DeleteElementHandlerTests
     [TestMethod]
     public async Task Handle_NoDocument_Throws()
     {
-        var state = new EditorState { Document = null };
+        var state = EditorStateFixture.Create(document: null);
         var handler = new DeleteElementHandler(state);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(

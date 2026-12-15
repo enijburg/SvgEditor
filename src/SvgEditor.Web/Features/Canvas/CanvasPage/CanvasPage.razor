@@ -19,7 +19,7 @@
 
 <div class="canvas-page">
     <Toolbar @bind-InspectorOpen="_inspectorOpen" />
-    <div class="canvas-workspace @(_inspectorOpen && EditorState.Document is not null ? "with-inspector" : "")">
+    <div class="canvas-workspace @(_inspectorOpen && DocumentView is not null ? "with-inspector" : "")">
     <div class="canvas-area">
         @if (_canvasError is not null)
         {
@@ -28,22 +28,22 @@
                 <button type="button" class="btn btn-outline-secondary" @onclick="RetryCanvasInitialization">Retry canvas interaction</button>
             </div>
         }
-        @if (_restoreError is not null && EditorState.Document is null)
+        @if (_restoreError is not null && DocumentView is null)
         {
             <p role="alert" class="text-warning">@_restoreError</p>
         }
-        @if (EditorState.Document is not null)
+        @if (DocumentView is not null)
         {
             <svg id="canvas-svg"
-                 viewBox="@EditorState.Document.ViewBox"
-                 width="@(EditorState.Document.Width > 0 ? EditorState.Document.Width.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
-                 height="@(EditorState.Document.Height > 0 ? EditorState.Document.Height.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
+                 viewBox="@DocumentView.ViewBox"
+                 width="@(DocumentView.Width > 0 ? DocumentView.Width.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
+                 height="@(DocumentView.Height > 0 ? DocumentView.Height.ToString(System.Globalization.CultureInfo.InvariantCulture) : null)"
                  @ref="_svgRef">
-                @foreach (var element in EditorState.Document.Elements)
+                @foreach (var element in DocumentView.Elements)
                 {
                     <SvgElementRenderer @key="element.Id" Element="element" SelectedIds="EditorState.SelectedElementIds" />
                 }
-                <SelectionDecorator Elements="GetSelectedElements()" Document="EditorState.Document" />
+                <SelectionDecorator Elements="GetSelectedElements()" Document="DocumentView" />
                 @if (_fenceRect is not null)
                 {
                     <rect x="@F(_fenceRect.Value.x)"
@@ -66,7 +66,7 @@
             </div>
         }
     </div>
-    @if (_inspectorOpen && EditorState.Document is not null)
+    @if (_inspectorOpen && DocumentView is not null)
     {
         <SvgEditor.Web.Features.Layers.LayersPanel.LayersPanel />
     }
@@ -75,6 +75,10 @@
 </div>
 
 @code {
+    // One privately owned detached snapshot per document revision, including during
+    // pointer-driven rendering. Selection-only changes reuse the existing projection.
+    private readonly SvgEditor.Web.Shared.Editing.DocumentReadCache _documentView = new();
+    private SvgDocument? DocumentView => _documentView.Get(EditorState);
     private bool _inspectorOpen;
     private string? _restoreError;
     private string? _canvasError;
@@ -98,7 +102,7 @@
         try
         {
             var saved = await StorageService.GetAsync<SvgDocument>(StorageKeys.ActiveDocument);
-            if (saved is not null && EditorState.Document is null)
+            if (saved is not null && !EditorState.HasDocument)
             {
                 EditorState.LoadDocument(saved);
             }
@@ -112,7 +116,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_canvasInitialized && _canvasError is null && EditorState.Document is not null)
+        if (!_canvasInitialized && _canvasError is null && EditorState.HasDocument)
         {
             await InitCanvas();
         }
@@ -148,13 +152,13 @@
 
     private List<SvgElement> GetSelectedElements()
     {
-        if (EditorState.Document is null || EditorState.SelectedElementIds.Count == 0)
+        if (DocumentView is null || EditorState.SelectedElementIds.Count == 0)
             return [];
 
         var result = new List<SvgElement>();
         foreach (var id in EditorState.SelectedElementIds)
         {
-            var el = EditorState.Document.FindById(id);
+            var el = DocumentView.FindById(id);
             if (el is not null)
                 result.Add(el);
         }
@@ -189,7 +193,7 @@
             if (EditorState.SelectedElementIds.Contains(elementId))
             {
                 _dragElementId = elementId;
-                if (EditorState.Document is not null)
+                if (DocumentView is not null)
                     _gesture = EditorState.BeginGesture();
             }
             else
@@ -269,7 +273,7 @@
         EndGesture();
         _resizeHandle = handle;
         _resizeOriginalBounds = GetSelectionBoundingBox();
-        if (_resizeOriginalBounds is not null && EditorState.Document is not null)
+        if (_resizeOriginalBounds is not null && DocumentView is not null)
             _gesture = EditorState.BeginGesture();
         return Task.CompletedTask;
     }
@@ -338,7 +342,7 @@
 
         foreach (var el in elements)
         {
-            var bb = EditorState.Document is { } document ? SvgGeometry.Bounds(document, el.Id) : null;
+            var bb = DocumentView is { } document ? SvgGeometry.Bounds(document, el.Id) : null;
             if (bb is null) continue;
             minX = Math.Min(minX, bb.X);
             minY = Math.Min(minY, bb.Y);

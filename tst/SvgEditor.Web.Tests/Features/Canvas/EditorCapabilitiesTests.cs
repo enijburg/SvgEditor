@@ -30,10 +30,7 @@ public sealed class EditorCapabilitiesTests
     private static SvgRect Rect(string id, double x = 10) =>
         new() { Id = id, Attributes = new() { ["fill"] = "#ff0000" }, X = x, Y = 20, Width = 60, Height = 30 };
 
-    private static EditorState State(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements] }
-    };
+    private static EditorState State(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements] });
 
     private static SvgGroup Layer(string id, params SvgElement[] children) => new()
     {
@@ -43,15 +40,15 @@ public sealed class EditorCapabilitiesTests
     };
 
     private static SvgDocument Doc(EditorState state) => state.Document!;
-    private static Task Undo(EditorState state) => new UndoHandler(state, state.History).Handle(new UndoCommand());
-    private static Task Redo(EditorState state) => new RedoHandler(state, state.History).Handle(new RedoCommand());
+    private static Task Undo(EditorState state) => new UndoHandler(state).Handle(new UndoCommand());
+    private static Task Redo(EditorState state) => new RedoHandler(state).Handle(new RedoCommand());
 
     [TestMethod]
     public async Task NewDocument_ReplacesSessionAndClearsHistory()
     {
         var state = State(Rect("a"));
         await new UpdateElementHandler(state).Handle(new UpdateElementCommand("a", 5, 0));
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         var previousId = state.DocumentId;
         await new NewDocumentHandler(state).Handle(new NewDocumentCommand(640, 480));
 
@@ -108,10 +105,7 @@ public sealed class EditorCapabilitiesTests
     {
         var layer = Layer("layer");
         layer.Attributes["transform"] = "translate(50,60) scale(2)";
-        var state = new EditorState
-        {
-            Document = new SvgDocument { ViewBox = "-200 100 400 300", Elements = [layer] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { ViewBox = "-200 100 400 300", Elements = [layer] });
         var id = await new AddElementHandler(state).Handle(new AddElementCommand(ElementKind.Rectangle, LayerId: "layer"));
         var bounds = SvgGeometry.Bounds(Doc(state), id);
         Assert.IsNotNull(bounds);
@@ -233,7 +227,7 @@ public sealed class EditorCapabilitiesTests
         layer.Attributes["display"] = "inline";
         var state = State(layer);
         var update = new UpdateLayerHandler(state);
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         await update.Handle(new UpdateLayerCommand("layer", Name: "Front", Visible: false, Locked: true));
         Assert.IsEmpty(state.SelectedElementIds);
         var json = StorageJson.Serialize(Doc(state));
@@ -322,7 +316,7 @@ public sealed class EditorCapabilitiesTests
         Assert.IsEmpty(state.SelectedElementIds);
         await new FenceSelectHandler(state).Handle(new FenceSelectCommand(new BoundingBox(0, 0, 400, 300)));
         CollectionAssert.AreEqual(new[] { "b" }, state.SelectedElementIds.ToArray());
-        state.SelectedElementIds = ["a", "b"];
+        state.SetSelection(["a", "b"]);
         var context = new EditorContextBuilder(state).Build();
         CollectionAssert.AreEqual(new[] { "b" }, context.Selection.ToArray());
     }

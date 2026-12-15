@@ -20,7 +20,6 @@ public static class WebServiceRegistration
         services.AddValidators(assembly);
 
         services.AddSingleton<EditorState>();
-        services.AddSingleton(provider => provider.GetRequiredService<EditorState>().History);
         services.AddSingleton<IStorageService, BrowserStorageService>();
         services.AddSingleton<AutoSaveService>();
 

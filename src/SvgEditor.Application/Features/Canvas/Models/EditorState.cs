@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using SvgEditor.Core.Layers;
 using SvgEditor.Core.Connectors;
 using SvgEditor.Web.Features.History.Models;
@@ -15,42 +16,38 @@ public sealed class EditorState
     private bool _gestureHasHistory;
     private bool _editing;
 
-    public HistoryStack History { get; } = new();
+    private readonly HistoryStack _history = new();
+    private IReadOnlySet<string> _selection = new ReadOnlySet<string>(new HashSet<string>(StringComparer.Ordinal));
+
+    public EditorHistoryStatus History => new(_history.UndoCount, _history.RedoCount, _history.Capacity);
     public string DocumentId { get; private set; } = Guid.NewGuid().ToString();
     public long Revision { get; private set; }
 
-    // Retained for initial state construction. Replacing the document is a load,
-    // not an ordinary editing operation. Live callers use LoadDocument.
-    public SvgDocument? Document
-    {
-        get => _document;
-        set => Load(value, notify: false);
-    }
+    // The mutable SVG model is never exposed from the owned session. Each caller
+    // receives a detached snapshot; capture it once per operation or render revision.
+    public bool HasDocument => _document is not null;
+    public SvgDocument? Document => _document?.DeepClone();
 
-    public string? SelectedElementId { get; set; }
-    public HashSet<string> SelectedElementIds { get; set; } = [];
+    public string? SelectedElementId { get; private set; }
+    public IReadOnlySet<string> SelectedElementIds => _selection;
 
     public event Action? OnStateChanged;
     public event Action? OnDocumentChanged;
 
-    public void LoadDocument(SvgDocument document) => Load(document, notify: true);
-
-    private void Load(SvgDocument? document, bool notify)
+    public void LoadDocument(SvgDocument document)
     {
         EnsureNotEditing();
-        document?.ValidateIdentity();
-        var snapshot = document?.DeepClone();
-        if (snapshot is not null)
-            ConnectorGraph.Refresh(snapshot);
+        ArgumentNullException.ThrowIfNull(document);
+        document.ValidateIdentity();
+        var snapshot = document.DeepClone();
+        ConnectorGraph.Refresh(snapshot);
         _document = snapshot;
         DocumentId = Guid.NewGuid().ToString();
         Revision++;
-        History.Clear();
-        EndGesture();
-        SelectedElementIds.Clear();
-        SelectedElementId = null;
-        if (notify)
-            PublishDocumentChange();
+        _history.Clear();
+        ResetGesture();
+        UpdateSelection([], null);
+        PublishDocumentChange();
     }
 
     public Guid BeginGesture()
@@ -65,15 +62,21 @@ public sealed class EditorState
 
     public void EndGesture(Guid? gesture = null)
     {
+        EnsureNotEditing();
         if (gesture.HasValue && _gesture != gesture)
             return;
+        ResetGesture();
+    }
+
+    private void ResetGesture()
+    {
         _gesture = null;
         _gestureHasHistory = false;
     }
 
     public bool IsGestureCurrent(Guid gesture) => _gesture == gesture;
 
-    public bool Commit(string description, Func<SvgDocument, SvgDocument> edit,
+    internal bool Commit(string description, Func<SvgDocument, SvgDocument> edit,
         Guid? gesture = null, CancellationToken cancellationToken = default)
     {
         EnsureNotEditing();
@@ -86,9 +89,12 @@ public sealed class EditorState
         _editing = true;
         try
         {
-            var updated = edit(original.DeepClone());
+            var draft = edit(original.DeepClone());
             cancellationToken.ThrowIfCancellationRequested();
-            updated.ValidateIdentity();
+            draft.ValidateIdentity();
+            // The edit may retain its draft or return caller-owned collections.
+            // Publish only a separately owned graph, never a reference from the edit.
+            var updated = draft.DeepClone();
             ConnectorGraph.Refresh(updated, original);
             cancellationToken.ThrowIfCancellationRequested();
             if (original.ContentEquals(updated))
@@ -97,12 +103,12 @@ public sealed class EditorState
             // Do not change the document, revision or history before the complete
             // operation has succeeded and the resulting identity graph is valid.
             if (!gesture.HasValue || !_gestureHasHistory)
-                History.Push(new HistoryEntry(description, original));
+                _history.Push(new HistoryEntry(description, original));
 
             if (gesture.HasValue)
                 _gestureHasHistory = true;
             else
-                EndGesture();
+                ResetGesture();
 
             _document = updated;
             Revision++;
@@ -117,16 +123,14 @@ public sealed class EditorState
         return true;
     }
 
-    // The explicit stack parameter retains compatibility with the existing history
-    // handlers. Production composition supplies the session's own History instance.
-    public void RestoreHistory(HistoryStack history, bool redo)
+    internal void RestoreHistory(bool redo)
     {
         EnsureNotEditing();
-        EndGesture();
+        ResetGesture();
         if (_document is null)
             return;
 
-        var restored = redo ? history.Redo(_document) : history.Undo(_document);
+        var restored = redo ? _history.Redo(_document) : _history.Undo(_document);
         if (restored is null)
             return;
 
@@ -142,18 +146,29 @@ public sealed class EditorState
             throw new InvalidOperationException("Nested document transactions are not supported.");
     }
 
-    private void ReconcileSelection()
+    internal bool CanSelect(string id) => _document is not null && LayerPolicy.CanEdit(_document, id);
+
+    internal void SetSelection(IEnumerable<string> ids, string? primary = null)
     {
-        SelectedElementIds.RemoveWhere(id => _document is null || !LayerPolicy.CanEdit(_document, id));
-        if (SelectedElementId is not null && !SelectedElementIds.Contains(SelectedElementId))
-            SelectedElementId = null;
-        if (SelectedElementId is null && SelectedElementIds.Count == 1)
-            SelectedElementId = SelectedElementIds.First();
+        EnsureNotEditing();
+        UpdateSelection(ids, primary);
+        NotifyStateChanged();
     }
+
+    private void UpdateSelection(IEnumerable<string> ids, string? primary)
+    {
+        var selection = new HashSet<string>(ids.Where(CanSelect), StringComparer.Ordinal);
+        _selection = new ReadOnlySet<string>(selection);
+        SelectedElementId = primary is not null && selection.Contains(primary)
+            ? primary
+            : selection.Count == 1 ? selection.First() : null;
+    }
+
+    private void ReconcileSelection() => UpdateSelection(_selection, SelectedElementId);
 
     // Selection-only changes notify the UI but do not invalidate the document revision
     // or schedule persistence. They terminate an in-progress gesture.
-    public void NotifyStateChanged()
+    internal void NotifyStateChanged()
     {
         EnsureNotEditing();
         EndGesture();
@@ -165,4 +180,11 @@ public sealed class EditorState
         OnDocumentChanged?.Invoke();
         OnStateChanged?.Invoke();
     }
+}
+
+/// <summary>Value-only history projection; the mutable stack is owned by EditorState.</summary>
+public readonly record struct EditorHistoryStatus(int UndoCount, int RedoCount, int Capacity)
+{
+    public bool CanUndo => UndoCount > 0;
+    public bool CanRedo => RedoCount > 0;
 }

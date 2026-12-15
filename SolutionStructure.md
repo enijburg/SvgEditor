@@ -78,3 +78,16 @@ CopilotSessionRunner owning reviewed session configuration, lifecycle,
 terminal events and cooperative deadlines. Native component interaction
 and deterministic transport tests do not establish live integration
 acceptance. See docs/coverage-hardening.md and ADR-018.
+
+## Document session ownership (ADR-019)
+
+Application's EditorState exclusively owns committed documents, selection and
+undo/redo history. The public document projection is a detached copy of the
+existing mutable Core SVG model; the history projection is a value and the
+selection is a read-only set. Core serialization and SVG interchange are not
+changed. The internal transaction boundary clones the returned edit result
+before publication, preventing retained draft references from mutating committed
+state. Web's canvas and layer inspector each cache a private detached projection
+per document revision. The explicit load operation replaces a session document;
+all ordinary document edits and history transitions use Application operations.
+See [ADR-019](docs/adr/ADR-019-document-session-encapsulation.md).

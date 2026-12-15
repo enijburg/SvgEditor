@@ -61,13 +61,9 @@ public sealed class ArchitectureBoundaryTests
     [TestMethod]
     public async Task HostComposition_RegistersApplicationHandlersAndDispatches()
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Elements = [new SvgRect { Id = "rect", X = 10, Y = 20 }] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [new SvgRect { Id = "rect", X = 10, Y = 20 }] });
         var services = new ServiceCollection();
         services.AddSingleton(state);
-        services.AddSingleton<HistoryStack>();
         services.AddMediator(typeof(EditorState).Assembly);
         using var provider = services.BuildServiceProvider();
         using var scope = provider.CreateScope();

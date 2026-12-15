@@ -34,7 +34,7 @@ public sealed partial class AutoSaveService : IDisposable
         _scheduled?.Cancel();
         _scheduled?.Dispose();
         _scheduled = new CancellationTokenSource();
-        _pending = SaveAfterDelayAsync(document.DeepClone(), _scheduled.Token);
+        _pending = SaveAfterDelayAsync(document, _scheduled.Token);
     }
 
     private async Task SaveAfterDelayAsync(SvgDocument snapshot, CancellationToken token)

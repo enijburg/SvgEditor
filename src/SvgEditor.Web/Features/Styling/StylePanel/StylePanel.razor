@@ -35,11 +35,11 @@
 
     private string GetCurrentFillColor()
     {
-        if (EditorState.Document is null || EditorState.SelectedElementIds.Count == 0)
+        if (EditorState.Document is not { } document || EditorState.SelectedElementIds.Count == 0)
             return "#000000";
 
         var primaryId = EditorState.SelectedElementId ?? EditorState.SelectedElementIds.First();
-        var element = EditorState.Document.FindById(primaryId);
+        var element = document.FindById(primaryId);
         if (element is null)
             return "#000000";
 

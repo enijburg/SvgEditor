@@ -294,3 +294,19 @@ unlocked restore only to generate reviewed dependency changes; commit
 them before locked validation. Diagnostic unlocked runs do not establish
 acceptance. Linux/WSL locked validation remains independent of the
 accepted Windows run.
+
+## Document session ownership (ADR-019)
+
+EditorState is the sole owner of the committed SVG document, selection and
+history. Its public Document getter returns a detached copy, not a mutable
+reference to live state. The mutable Core model remains available for isolated
+drafts and interchange. Only Application may commit a draft, change selection
+or restore owned history; never register a separate HistoryStack or reintroduce
+a history-push command. Initial document setup must use LoadDocument.
+Validate and clone externally supplied documents and edit results before
+publishing them. Web consumers may cache a private detached snapshot per
+session/revision; do not share or mutate that snapshot. Selection changes do not
+advance the document revision or trigger autosave. Tests use actual session
+transitions; test-only friend access is limited to SvgEditor.Web.Tests.
+Keep the existing undo gesture semantics, persistence format, Copilot context
+checks, dependency locks and 95/90 coverage/browser acceptance gates.

@@ -9,18 +9,16 @@ public sealed class FenceSelectHandler(EditorState editorState) : IRequestHandle
 {
     public Task<Unit> Handle(FenceSelectCommand request, CancellationToken cancellationToken = default)
     {
-        if (editorState.Document is null)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (editorState.Document is not { } document)
         {
             return Task.FromResult(Unit.Value);
         }
 
         var fence = request.Fence;
         var ids = new HashSet<string>();
-        CollectSelected(editorState.Document.Elements, fence, ids, SvgMatrix.Identity);
-
-        editorState.SelectedElementIds = ids;
-        editorState.SelectedElementId = ids.Count == 1 ? ids.First() : null;
-        editorState.NotifyStateChanged();
+        CollectSelected(document.Elements, fence, ids, SvgMatrix.Identity);
+        editorState.SetSelection(ids);
 
         return Task.FromResult(Unit.Value);
     }

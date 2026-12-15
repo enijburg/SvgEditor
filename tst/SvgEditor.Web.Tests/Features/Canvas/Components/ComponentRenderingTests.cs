@@ -234,14 +234,11 @@ public sealed class ComponentRenderingTests
     [DataRow("rgb(1,2,3)", "#000000")]
     public async Task StylePanel_ProjectsForegroundIntoColorInput(string color, string expected)
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument
+        var state = EditorStateFixture.Create(document: new SvgDocument
             {
                 Elements = [new SvgLine { Id = "line", Attributes = new() { ["stroke"] = color } }]
-            }
-        };
-        state.SelectedElementIds = ["line"];
+            });
+        state.SetSelection(["line"]);
         var html = await RenderAsync<StylePanel>(state: state);
         Assert.Contains("type=\"color\"", html);
         Assert.Contains("value=\"" + expected + "\"", html);
@@ -268,13 +265,10 @@ public sealed class ComponentRenderingTests
             },
             Children = [new SvgRect { Id = "child", Width = 20, Height = 20 }]
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument
+        var state = EditorStateFixture.Create(document: new SvgDocument
             {
                 Elements = [layer, new SvgUnknown("defs") { Id = "opaque" }]
-            }
-        };
+            });
         var html = await RenderAsync<LayersPanel>(state: state);
         Assert.Contains("data-layer-row=\"layer\"", html);
         Assert.Contains("data-layer-row=\"child\"", html);

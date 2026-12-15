@@ -293,3 +293,13 @@ Outstanding: Linux/WSL locked verification, historical linked-label
 rotation-pivot review, live Aspire resource startup/service discovery,
 authorized live Copilot CLI acceptance and production security readiness.
 CI remains owner-disabled.
+
+## Document session encapsulation — implementation, validation pending
+
+The next architecture increment is ADR-019: session-owned document and
+history, controlled selection, internal-only transactions, detached document
+reads and component-local revision caches. No SVG/storage format or package
+change is intended. Legacy independent history pushing is removed; integration
+tests use actual editing commands and gesture tokens. Acceptance requires a
+fresh strict local validation on the exact feature revision, including all
+published-WASM browser tests and the existing coverage/locked-restore gates.

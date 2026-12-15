@@ -159,6 +159,10 @@
 </aside>
 
 @code {
+    // One privately owned detached snapshot per document revision, including during
+    // pointer-driven rendering. Selection-only changes reuse the existing projection.
+    private readonly SvgEditor.Web.Shared.Editing.DocumentReadCache _documentView = new();
+    private SvgDocument? DocumentView => _documentView.Get(EditorState);
     private static readonly string[] FontFamilies = ["sans-serif", "serif", "monospace", "Arial", "Verdana", "Georgia", "Courier New"];
     private ElementKind _kind;
     private string _newText = "Text";
@@ -169,8 +173,8 @@
     private string? _documentId;
 
     private sealed record LayerRow(SvgElement Element, int Depth);
-    private List<LayerRow> Rows => EditorState.Document is { } document ? Flatten(document.Elements, 0).ToList() : [];
-    private List<SvgElement> Selected => EditorState.Document is { } document
+    private List<LayerRow> Rows => DocumentView is { } document ? Flatten(document.Elements, 0).ToList() : [];
+    private List<SvgElement> Selected => DocumentView is { } document
         ? EditorState.SelectedElementIds.Select(document.FindById).OfType<SvgElement>().ToList() : [];
     private SvgElement? Single => Selected.Count == 1 ? Selected[0] : null;
     private bool HasSelection => Selected.Count > 0;
@@ -199,8 +203,8 @@
         : ConnectorMetadata.IsConnector(element) ? "Connector"
         : element.Attributes.GetValueOrDefault("id") ?? element.Tag;
 
-    private bool CanEdit(SvgElement element) => EditorState.Document is { } doc && LayerPolicy.CanEdit(doc, element.Id);
-    private bool CanConfigure(SvgElement element) => EditorState.Document is { } doc && LayerPolicy.CanConfigure(doc, element.Id);
+    private bool CanEdit(SvgElement element) => DocumentView is { } doc && LayerPolicy.CanEdit(doc, element.Id);
+    private bool CanConfigure(SvgElement element) => DocumentView is { } doc && LayerPolicy.CanConfigure(doc, element.Id);
     private string Value(string key, string fallback) => Selected.FirstOrDefault()?.Attributes.GetValueOrDefault(key, fallback) ?? fallback;
     private string StrokeColor
     {
@@ -220,7 +224,7 @@
     private void OnStateChanged()
     {
         if (_documentId != EditorState.DocumentId ||
-            EditorState.Document is not { } doc || (_targetLayer.Length > 0 && !LayerPolicy.CanEdit(doc, _targetLayer)))
+            DocumentView is not { } doc || (_targetLayer.Length > 0 && !LayerPolicy.CanEdit(doc, _targetLayer)))
             _targetLayer = "";
         _documentId = EditorState.DocumentId;
         InvokeAsync(StateHasChanged);

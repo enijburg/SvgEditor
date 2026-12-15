@@ -3,13 +3,11 @@
 @using SvgEditor.Web.Features.IO.ImportSvg
 @using SvgEditor.Web.Features.IO.ExportSvg
 @using SvgEditor.Web.Features.History.UndoRedo
-@using SvgEditor.Web.Features.History.Models
 @using SvgEditor.Web.Features.Styling.StylePanel
 @using SvgEditor.Web.Shared.Mediator
 @implements IDisposable
 @inject IMediator Mediator
 @inject EditorState EditorState
-@inject HistoryStack HistoryStack
 @inject Microsoft.JSInterop.IJSRuntime JSRuntime
 
 <div class="toolbar" aria-busy="@(_isOpening ? "true" : "false")">
@@ -19,7 +17,7 @@
             <span class="tool-icon" aria-hidden="true">📂</span>
             <span>Open</span>
         </button>
-        <button class="tool-btn tool-btn-success" @onclick="SaveFile" disabled="@(EditorState.Document is null || _isOpening)" title="Export SVG">
+        <button class="tool-btn tool-btn-success" @onclick="SaveFile" disabled="@(!EditorState.HasDocument || _isOpening)" title="Export SVG">
             <span class="tool-icon" aria-hidden="true">💾</span>
             <span>Save</span>
         </button>
@@ -28,18 +26,18 @@
     <span class="toolbar-divider" aria-hidden="true"></span>
 
     <div class="toolbar-group">
-        <button class="tool-btn tool-btn-muted" @onclick="Undo" disabled="@(!HistoryStack.CanUndo)" title="Undo">
+        <button class="tool-btn tool-btn-muted" @onclick="Undo" disabled="@(!EditorState.History.CanUndo)" title="Undo">
             <span class="tool-icon" aria-hidden="true">↩</span>
             <span>Undo</span>
         </button>
-        <button class="tool-btn tool-btn-muted" @onclick="Redo" disabled="@(!HistoryStack.CanRedo)" title="Redo">
+        <button class="tool-btn tool-btn-muted" @onclick="Redo" disabled="@(!EditorState.History.CanRedo)" title="Redo">
             <span class="tool-icon" aria-hidden="true">↪</span>
             <span>Redo</span>
         </button>
     </div>
 
     <StylePanel />
-    <button class="tool-btn tool-btn-muted" @onclick="ToggleInspector" disabled="@(EditorState.Document is null)" aria-expanded="@InspectorOpen.ToString().ToLowerInvariant()">Layers &amp; style</button>
+    <button class="tool-btn tool-btn-muted" @onclick="ToggleInspector" disabled="@(!EditorState.HasDocument)" aria-expanded="@InspectorOpen.ToString().ToLowerInvariant()">Layers &amp; style</button>
     @if (_creatingDocument)
     {
         <div class="toolbar-group" role="group" aria-label="New document">
@@ -47,7 +45,7 @@
             <label>Height <input type="number" aria-label="Canvas height" min="1" max="100000" @bind="_newHeight" style="width: 6rem" /></label>
             <button type="button" class="tool-btn tool-btn-primary" @onclick="CreateDocument">Create blank document</button>
             <button type="button" class="tool-btn tool-btn-muted" @onclick="CancelNewDocument">Cancel</button>
-            @if (EditorState.Document is not null)
+            @if (EditorState.HasDocument)
             {
                 <small class="text-warning">Replaces the current document and history.</small>
             }

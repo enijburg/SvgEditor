@@ -272,9 +272,7 @@ public sealed class SvgGeometryTests
         Assert.ThrowsExactly<FormatException>(() => polygon.WithOffset(1, 1));
     }
 
-    private static EditorState NestedState(string transform = "translate(100 200) scale(2 3)") => new()
-    {
-        Document = new SvgDocument
+    private static EditorState NestedState(string transform = "translate(100 200) scale(2 3)") => EditorStateFixture.Create(document: new SvgDocument
         {
             Elements =
             [
@@ -285,8 +283,7 @@ public sealed class SvgGeometryTests
                     Children = [new SvgRect { Id = "child", X = 10, Y = 5, Width = 20, Height = 10 }]
                 }
             ]
-        }
-    };
+        });
 
     [TestMethod]
     public async Task FenceAndMove_UseNestedDocumentCoordinates()
@@ -297,7 +294,7 @@ public sealed class SvgGeometryTests
         Assert.AreEqual("child", state.SelectedElementId);
         await new UpdateElementHandler(state).Handle(new UpdateElementCommand("child", 10, 15));
         AssertBox(130, 230, 40, 30, SvgGeometry.Bounds(state.Document!, "child"));
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         AssertBox(120, 215, 40, 30, SvgGeometry.Bounds(state.Document!, "child"));
     }
 

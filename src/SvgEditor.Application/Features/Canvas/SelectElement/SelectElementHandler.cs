@@ -1,4 +1,3 @@
-using SvgEditor.Core.Layers;
 using SvgEditor.Web.Features.Canvas.Models;
 using SvgEditor.Web.Shared.Mediator;
 
@@ -8,40 +7,30 @@ public sealed class SelectElementHandler(EditorState editorState) : IRequestHand
 {
     public Task<Unit> Handle(SelectElementCommand request, CancellationToken cancellationToken = default)
     {
-        if (request.ElementId is null ||
-            editorState.Document is { } document && !LayerPolicy.CanEdit(document, request.ElementId))
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.ElementId is null || !editorState.CanSelect(request.ElementId))
         {
-            // Click on empty canvas — clear selection
-            editorState.SelectedElementId = null;
-            editorState.SelectedElementIds = [];
+            editorState.SetSelection([]);
         }
         else if (request.CtrlKey)
         {
-            // Ctrl+click — toggle element in selection
-            var ids = new HashSet<string>(editorState.SelectedElementIds);
+            var ids = new HashSet<string>(editorState.SelectedElementIds, StringComparer.Ordinal);
             var added = ids.Add(request.ElementId);
             if (!added)
-            {
                 ids.Remove(request.ElementId);
-            }
 
-            editorState.SelectedElementIds = ids;
-            editorState.SelectedElementId = added ? request.ElementId
-                : ids.Count > 0 ? ids.First() : null;
+            editorState.SetSelection(ids, added ? request.ElementId : ids.FirstOrDefault());
         }
         else if (editorState.SelectedElementIds.Contains(request.ElementId))
         {
-            // Regular click on an already-selected element — keep multiselection to enable dragging
-            editorState.SelectedElementId = request.ElementId;
+            // Keep multiselection to enable dragging; change only the primary element.
+            editorState.SetSelection(editorState.SelectedElementIds, request.ElementId);
         }
         else
         {
-            // Regular click on an unselected element — select only this element
-            editorState.SelectedElementId = request.ElementId;
-            editorState.SelectedElementIds = [request.ElementId];
+            editorState.SetSelection([request.ElementId], request.ElementId);
         }
 
-        editorState.NotifyStateChanged();
         return Task.FromResult(Unit.Value);
     }
 }

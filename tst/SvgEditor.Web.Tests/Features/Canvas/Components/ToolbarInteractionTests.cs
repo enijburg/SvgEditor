@@ -14,14 +14,11 @@ public sealed class ToolbarInteractionTests
 
     private static EditorState State()
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument
+        var state = EditorStateFixture.Create(document: new SvgDocument
             {
                 Width = 400, Height = 300, ViewBox = "0 0 400 300",
                 Elements = [new SvgRect { Id = "a", X = 10, Y = 20, Width = 40, Height = 30 }]
-            }
-        };
+            });
         state.Commit("Move", document => document.ReplaceElement(document.FindById("a")!.WithOffset(5, 0)));
         return state;
     }

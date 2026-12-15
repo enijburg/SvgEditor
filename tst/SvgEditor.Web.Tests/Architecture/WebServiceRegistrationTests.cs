@@ -40,12 +40,11 @@ public sealed class WebServiceRegistrationTests
         using var first = provider.CreateScope();
         using var second = provider.CreateScope();
         var state = first.ServiceProvider.GetRequiredService<EditorState>();
-        var history = first.ServiceProvider.GetRequiredService<HistoryStack>();
         var context = first.ServiceProvider.GetRequiredService<EditorContextBuilder>();
         var mediator = first.ServiceProvider.GetRequiredService<IMediator>();
         Assert.AreSame(state, second.ServiceProvider.GetRequiredService<EditorState>());
-        Assert.AreSame(state.History, history);
-        Assert.AreSame(history, second.ServiceProvider.GetRequiredService<HistoryStack>());
+        Assert.IsNull(first.ServiceProvider.GetService<HistoryStack>());
+        Assert.IsNull(second.ServiceProvider.GetService<HistoryStack>());
         Assert.AreSame(context, second.ServiceProvider.GetRequiredService<EditorContextBuilder>());
         Assert.AreSame(mediator, first.ServiceProvider.GetRequiredService<IMediator>());
         Assert.AreNotSame(mediator, second.ServiceProvider.GetRequiredService<IMediator>());
@@ -59,11 +58,11 @@ public sealed class WebServiceRegistrationTests
         });
         await mediator.Send(new UpdateElementCommand("a", 5, 6));
         Assert.AreEqual(15d, ((SvgRect)state.Document!.FindById("a")!).X);
-        Assert.AreEqual(1, history.UndoCount);
+        Assert.AreEqual(1, state.History.UndoCount);
         await second.ServiceProvider.GetRequiredService<IMediator>().Send(new UndoCommand());
         Assert.AreEqual(10d, ((SvgRect)state.Document!.FindById("a")!).X);
-        Assert.IsFalse(history.CanUndo);
-        Assert.IsTrue(history.CanRedo);
+        Assert.IsFalse(state.History.CanUndo);
+        Assert.IsTrue(state.History.CanRedo);
         Assert.IsInstanceOfType<BrowserStorageService>(first.ServiceProvider.GetRequiredService<IStorageService>());
         Assert.AreSame(first.ServiceProvider.GetRequiredService<IStorageService>(),
             second.ServiceProvider.GetRequiredService<IStorageService>());

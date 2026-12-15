@@ -10,10 +10,7 @@ namespace SvgEditor.Web.Tests.Features.Canvas.CanvasPage;
 [TestClass]
 public sealed class AutoSaveServiceTests
 {
-    private static EditorState CreateState() => new()
-    {
-        Document = new SvgDocument { Elements = [new SvgRect { Id = "a", X = 10 }] }
-    };
+    private static EditorState CreateState() => EditorStateFixture.Create(document: new SvgDocument { Elements = [new SvgRect { Id = "a", X = 10 }] });
 
     [TestMethod]
     public async Task SelectionOnly_DoesNotScheduleSave()
@@ -22,8 +19,7 @@ public sealed class AutoSaveServiceTests
         var storage = new InMemoryStorageService();
         using var saver = new AutoSaveService(state, storage, NullLogger<AutoSaveService>.Instance, TimeSpan.Zero);
 
-        state.SelectedElementIds = ["a"];
-        state.NotifyStateChanged();
+        state.SetSelection(["a"]);
         await saver.WhenIdleAsync();
 
         Assert.IsFalse(storage.ContainsKey(StorageKeys.ActiveDocument));

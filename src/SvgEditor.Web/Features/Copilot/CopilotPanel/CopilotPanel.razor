@@ -127,7 +127,7 @@
     private bool IsSecurePage => new Uri(Navigation.BaseUri).Scheme == Uri.UriSchemeHttps;
     private bool HasCredential => IsSecurePage && CopilotApiClient.IsOperatorCredential(_credential);
     private bool CanRequestPlan => HasCredential && !_isLoading && !_isApplying &&
-        EditorState.Document is not null && !string.IsNullOrWhiteSpace(_prompt);
+        EditorState.HasDocument && !string.IsNullOrWhiteSpace(_prompt);
     private bool CanApply => HasCredential && !_isLoading && !_isApplying && _previewValidated &&
         _planResponse?.PlanId is not null && _planContext is not null && ContextBuilder.IsCurrent(_planContext);
     private string _credential = "";

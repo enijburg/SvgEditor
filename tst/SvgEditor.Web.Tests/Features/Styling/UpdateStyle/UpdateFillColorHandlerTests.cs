@@ -6,10 +6,7 @@ namespace SvgEditor.Web.Tests.Features.Styling.UpdateStyle;
 [TestClass]
 public sealed class UpdateFillColorHandlerTests
 {
-    private static EditorState CreateState(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Elements = [.. elements] }
-    };
+    private static EditorState CreateState(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Elements = [.. elements] });
 
     [TestMethod]
     public async Task Handle_UpdatesFillOnSingleElement()
@@ -53,7 +50,7 @@ public sealed class UpdateFillColorHandlerTests
     [TestMethod]
     public async Task Handle_NoDocument_Throws()
     {
-        var state = new EditorState { Document = null };
+        var state = EditorStateFixture.Create(document: null);
         var handler = new UpdateFillColorHandler(state);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(

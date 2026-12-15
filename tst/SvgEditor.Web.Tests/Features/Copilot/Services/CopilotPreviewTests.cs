@@ -7,17 +7,12 @@ namespace SvgEditor.Web.Tests.Features.Copilot.Services;
 [TestClass]
 public sealed class CopilotPreviewTests
 {
-    private static EditorState CreateState() => new()
-    {
-        Document = new SvgDocument
+    private static EditorState CreateState() => EditorStateFixture.Create(document: new SvgDocument
         {
             Width = 100, Height = 100,
             Elements = [new SvgRect { Id = "selected", X = 10, Y = 20, Width = 30, Height = 40 },
                 new SvgRect { Id = "other", X = 50, Y = 60, Width = 10, Height = 10 }]
-        },
-        SelectedElementIds = ["selected"],
-        SelectedElementId = "selected"
-    };
+        }, selectedIds: ["selected"], primary: "selected");
 
     [TestMethod]
     public async Task Preview_UsesSameOperationsWithoutMutatingLiveState()
@@ -54,18 +49,31 @@ public sealed class CopilotPreviewTests
     public void Context_DoesNotExposeArbitraryPaintValues()
     {
         var state = CreateState();
-        state.Document!.FindById("selected")!.Attributes["fill"] = "url(https://example.com/private)";
+        state.Commit("Set imported paint", draft =>
+        {
+            draft.FindById("selected")!.Attributes["fill"] = "url(https://example.com/private)";
+            return draft;
+        });
         var context = new EditorContextBuilder(state).Build();
         Assert.IsNull(context.Elements[0].Fill);
     }
 
     [TestMethod]
-    public void Context_ChangedGeometryInvalidatesSnapshotEvenWithoutRevisionChange()
+    public void Context_DetachedGeometryCannotInvalidatePlanButCommittedGeometryDoes()
     {
         var state = CreateState();
         var builder = new EditorContextBuilder(state);
         var context = builder.Build();
+        var revision = state.Revision;
         state.Document!.FindById("selected")!.Attributes["x"] = "99";
+        Assert.IsTrue(builder.IsCurrent(context));
+        Assert.AreEqual(revision, state.Revision);
+
+        state.Commit("Move", draft =>
+        {
+            draft.FindById("selected")!.Attributes["x"] = "99";
+            return draft;
+        });
         Assert.IsFalse(builder.IsCurrent(context));
     }
 

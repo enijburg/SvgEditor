@@ -11,7 +11,7 @@ public sealed class EditorContextBuilder(EditorState editorState)
 
     public bool IsCurrent(EditorContext context)
     {
-        if (editorState.Document is null || context.DocumentId != editorState.DocumentId ||
+        if (!editorState.HasDocument || context.DocumentId != editorState.DocumentId ||
             context.DocumentVersion != CurrentVersion)
             return false;
 

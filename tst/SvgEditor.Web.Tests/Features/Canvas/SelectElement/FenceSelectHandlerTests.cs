@@ -6,10 +6,7 @@ namespace SvgEditor.Web.Tests.Features.Canvas.SelectElement;
 [TestClass]
 public sealed class FenceSelectHandlerTests
 {
-    private static EditorState CreateState(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Elements = [.. elements] }
-    };
+    private static EditorState CreateState(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Elements = [.. elements] });
 
     [TestMethod]
     public async Task Handle_SelectsElementsInFence()
@@ -68,7 +65,7 @@ public sealed class FenceSelectHandlerTests
     [TestMethod]
     public async Task Handle_NoDocument_DoesNothing()
     {
-        var state = new EditorState { Document = null };
+        var state = EditorStateFixture.Create(document: null);
         var handler = new FenceSelectHandler(state);
 
         await handler.Handle(new FenceSelectCommand(new BoundingBox(0, 0, 100, 100)));

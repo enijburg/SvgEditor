@@ -20,7 +20,7 @@ public sealed class CanvasInteractionTests
         Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements]
     };
 
-    private static EditorState State(params SvgElement[] elements) => new() { Document = Document(elements) };
+    private static EditorState State(params SvgElement[] elements) => EditorStateFixture.Create(document: Document(elements));
     private static BoundingBox Bounds(EditorState state, string id = "a") => SvgGeometry.Bounds(state.Document!, id)!;
 
     private static int Initializations(ComponentTestHost host) =>
@@ -265,7 +265,7 @@ public sealed class CanvasInteractionTests
     public async Task Resize_EachHandleUsesCorrectEdges(string handle, double x, double y, double w, double h)
     {
         var state = State(Rect("a"));
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         await using var host = new ComponentTestHost(state);
         var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown(handle, 0, 0));
@@ -288,7 +288,7 @@ public sealed class CanvasInteractionTests
     public async Task Resize_ClampsMinimumSizeAndIgnoresInvalidatedGesture()
     {
         var state = State(Rect("a"));
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         await using var host = new ComponentTestHost(state);
         var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown("se", 90, 80));
@@ -315,12 +315,12 @@ public sealed class CanvasInteractionTests
         var connector = new SvgPath { Id = "route" };
         ConnectorMetadata.WriteConnector(connector, new ConnectorDefinition("a", "b"));
         var state = State(Rect("a"), Rect("b", 150), connector, new SvgUnknown("defs") { Id = "opaque" });
-        state.SelectedElementIds = selection switch
+        state.SetSelection(selection switch
         {
             "opaque" => ["opaque"],
             "managed" => ["route"],
             _ => []
-        };
+        });
         await using var host = new ComponentTestHost(state);
         var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnResizeHandleMouseDown("se", 90, 80));
@@ -337,7 +337,7 @@ public sealed class CanvasInteractionTests
     public async Task Keyboard_MovesSelectionInDocumentUnits(string action, double dx, double dy)
     {
         var state = State(Rect("a"), Rect("b", 150));
-        state.SelectedElementIds = ["a", "b"];
+        state.SetSelection(["a", "b"]);
         await using var host = new ComponentTestHost(state);
         var canvas = await host.MountAsync<CanvasComponent>();
         await host.InvokeAsync(() => canvas.Instance.OnKeyDown(action));

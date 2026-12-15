@@ -21,9 +21,7 @@ public sealed class CopilotPanelInteractionTests
 
     private static EditorState State()
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument
+        var state = EditorStateFixture.Create(document: new SvgDocument
             {
                 Width = 400, Height = 300, ViewBox = "0 0 400 300",
                 Elements =
@@ -31,9 +29,8 @@ public sealed class CopilotPanelInteractionTests
                     new SvgRect { Id = "a", Attributes = new() { ["fill"] = "#ff0000" }, X = 30, Y = 40, Width = 60, Height = 40 },
                     new SvgRect { Id = "b", X = 150, Y = 40, Width = 60, Height = 40 }
                 ]
-            }
-        };
-        state.SelectedElementIds = ["a"];
+            });
+        state.SetSelection(["a"]);
         return state;
     }
 
@@ -271,8 +268,7 @@ public sealed class CopilotPanelInteractionTests
         await Send(panel);
         await host.InvokeAsync(() =>
         {
-            state.SelectedElementIds = ["b"];
-            state.NotifyStateChanged();
+            state.SetSelection(["b"]);
         });
         Assert.IsTrue(Control(await panel.SnapshotAsync(), "copilot-apply-btn").Has("disabled"));
         Assert.HasCount(1, host.Http.Calls);

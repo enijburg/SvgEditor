@@ -6,17 +6,14 @@ namespace SvgEditor.Web.Tests.Features.Canvas.ResizeElement;
 [TestClass]
 public sealed class ResizeElementHandlerTests
 {
-    private static EditorState CreateState(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Elements = [.. elements] }
-    };
+    private static EditorState CreateState(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Elements = [.. elements] });
 
     [TestMethod]
     public async Task Handle_ResizesRect()
     {
         var rect = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "10", ["width"] = "100", ["height"] = "50" } };
         var state = CreateState(rect);
-        state.SelectedElementIds = ["r1"];
+        state.SetSelection(["r1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(10, 10, 100, 50);
         var updated = new BoundingBox(10, 10, 200, 100);
@@ -35,7 +32,7 @@ public sealed class ResizeElementHandlerTests
     {
         var circle = new SvgCircle { Id = "c1", Attributes = new Dictionary<string, string> { ["cx"] = "50", ["cy"] = "50", ["r"] = "20" } };
         var state = CreateState(circle);
-        state.SelectedElementIds = ["c1"];
+        state.SetSelection(["c1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(30, 30, 40, 40);
         var updated = new BoundingBox(30, 30, 80, 80);
@@ -53,7 +50,7 @@ public sealed class ResizeElementHandlerTests
     {
         var ellipse = new SvgEllipse { Id = "e1", Attributes = new Dictionary<string, string> { ["cx"] = "50", ["cy"] = "50", ["rx"] = "30", ["ry"] = "20" } };
         var state = CreateState(ellipse);
-        state.SelectedElementIds = ["e1"];
+        state.SetSelection(["e1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(20, 30, 60, 40);
         var updated = new BoundingBox(20, 30, 120, 80);
@@ -72,7 +69,7 @@ public sealed class ResizeElementHandlerTests
     {
         var line = new SvgLine { Id = "l1", Attributes = new Dictionary<string, string> { ["x1"] = "0", ["y1"] = "0", ["x2"] = "100", ["y2"] = "100" } };
         var state = CreateState(line);
-        state.SelectedElementIds = ["l1"];
+        state.SetSelection(["l1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(0, 0, 100, 100);
         var updated = new BoundingBox(0, 0, 200, 200);
@@ -91,7 +88,7 @@ public sealed class ResizeElementHandlerTests
     {
         var image = new SvgImage { Id = "i1", Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20", ["width"] = "100", ["height"] = "80" } };
         var state = CreateState(image);
-        state.SelectedElementIds = ["i1"];
+        state.SetSelection(["i1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(10, 20, 100, 80);
         var updated = new BoundingBox(10, 20, 200, 160);
@@ -110,7 +107,7 @@ public sealed class ResizeElementHandlerTests
     {
         var rect = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "0", ["y"] = "0", ["width"] = "50", ["height"] = "50" } };
         var state = CreateState(rect);
-        state.SelectedElementIds = ["r1"];
+        state.SetSelection(["r1"]);
         var handler = new ResizeElementHandler(state);
         var notified = false;
         state.OnStateChanged += () => notified = true;
@@ -136,7 +133,7 @@ public sealed class ResizeElementHandlerTests
         var r1 = new SvgRect { Id = "r1", Attributes = new Dictionary<string, string> { ["x"] = "0", ["y"] = "0", ["width"] = "50", ["height"] = "50" } };
         var r2 = new SvgRect { Id = "r2", Attributes = new Dictionary<string, string> { ["x"] = "50", ["y"] = "50", ["width"] = "50", ["height"] = "50" } };
         var state = CreateState(r1, r2);
-        state.SelectedElementIds = ["r1", "r2"];
+        state.SetSelection(["r1", "r2"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(0, 0, 100, 100);
         var updated = new BoundingBox(0, 0, 200, 200);
@@ -171,7 +168,7 @@ public sealed class ResizeElementHandlerTests
             Content = "Label"
         };
         var state = CreateState(line, text);
-        state.SelectedElementIds = ["l1", "t1"];
+        state.SetSelection(["l1", "t1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(0, 0, 100, 50);
         var updated = new BoundingBox(0, 0, 200, 100);
@@ -203,7 +200,7 @@ public sealed class ResizeElementHandlerTests
             Content = "Hello"
         };
         var state = CreateState(line, text);
-        state.SelectedElementIds = ["l1", "t1"];
+        state.SetSelection(["l1", "t1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(0, 0, 100, 100);
         var updated = new BoundingBox(0, 0, 200, 200);
@@ -232,7 +229,7 @@ public sealed class ResizeElementHandlerTests
         };
         var state = CreateState(line, text);
         // Only the line is selected, not the text
-        state.SelectedElementIds = ["l1"];
+        state.SetSelection(["l1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(0, 0, 100, 50);
         var updated = new BoundingBox(0, 0, 200, 100);
@@ -264,7 +261,7 @@ public sealed class ResizeElementHandlerTests
             Content = "Label"
         };
         var state = CreateState(line, text);
-        state.SelectedElementIds = ["l1", "t1"];
+        state.SetSelection(["l1", "t1"]);
         var handler = new ResizeElementHandler(state);
 
         // Resize height only: selection goes from (0,0,100,100) to (0,0,100,200).
@@ -318,7 +315,7 @@ public sealed class ResizeElementHandlerTests
             Content = "Label"
         };
         var state = CreateState(line, text);
-        state.SelectedElementIds = ["l1", "t1"];
+        state.SetSelection(["l1", "t1"]);
         var handler = new ResizeElementHandler(state);
         var original = new BoundingBox(0, 0, 100, 100);
         var updated = new BoundingBox(0, 0, 100, 200);

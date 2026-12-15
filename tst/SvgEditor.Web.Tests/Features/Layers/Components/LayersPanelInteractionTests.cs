@@ -19,7 +19,7 @@ public sealed class LayersPanelInteractionTests
         Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements]
     };
 
-    private static EditorState State(params SvgElement[] elements) => new() { Document = Document(elements) };
+    private static EditorState State(params SvgElement[] elements) => EditorStateFixture.Create(document: Document(elements));
 
     private static Task Select(ComponentTestHost.MountedComponent<LayersComponent> panel, string id, bool multiple = false) =>
         panel.DispatchAsync(node => node.Tag == "button" && node.Attr("title") == id,

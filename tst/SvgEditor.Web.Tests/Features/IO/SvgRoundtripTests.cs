@@ -21,7 +21,7 @@ public sealed class SvgRoundtripTests
             """;
 
         var imported = await ImportHandler.Handle(new ImportSvgCommand(original));
-        var state = new EditorState { Document = imported };
+        var state = EditorStateFixture.Create(document: imported);
         var updateHandler = new UpdateElementHandler(state);
         var rectId = imported.Elements[0].Id;
 

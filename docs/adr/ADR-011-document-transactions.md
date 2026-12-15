@@ -38,3 +38,9 @@ A gesture groups already-committed updates; it is not one deferred transaction
 across pointer events. Revision identity is scoped to the loaded session, not
 persisted across reloads. Full geometry validity, browser event ordering,
 durable storage failure UI and Copilot authentication/trust remain later gates.
+
+## Follow-up
+
+[ADR-019](ADR-019-document-session-encapsulation.md) tightens this transaction
+boundary by eliminating live mutable document and history references, preserving
+the existing detached-draft, gesture and notification semantics.

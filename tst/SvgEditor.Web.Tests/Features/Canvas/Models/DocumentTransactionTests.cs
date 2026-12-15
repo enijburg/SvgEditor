@@ -12,9 +12,7 @@ namespace SvgEditor.Web.Tests.Features.Canvas.Models;
 [TestClass]
 public sealed class DocumentTransactionTests
 {
-    private static EditorState CreateState() => new()
-    {
-        Document = new SvgDocument
+    private static EditorState CreateState() => EditorStateFixture.Create(document: new SvgDocument
         {
             Elements =
             [
@@ -22,10 +20,7 @@ public sealed class DocumentTransactionTests
                     { ["x"] = "10", ["y"] = "20", ["width"] = "30", ["height"] = "40", ["fill"] = "red" } },
                 new SvgRect { Id = "b", X = 100, Y = 120, Width = 30, Height = 40 }
             ]
-        },
-        SelectedElementIds = ["a"],
-        SelectedElementId = "a"
-    };
+        }, selectedIds: ["a"], primary: "a");
 
     private static SvgRect Rect(EditorState state, string id = "a") =>
         (SvgRect)state.Document!.FindById(id)!;
@@ -47,10 +42,10 @@ public sealed class DocumentTransactionTests
         Assert.AreEqual(1, documentEvents);
         Assert.AreEqual(1, stateEvents);
 
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.AreEqual(10, Rect(state).X);
         Assert.AreEqual(initial + 2, state.Revision);
-        await new RedoHandler(state, state.History).Handle(new RedoCommand());
+        await new RedoHandler(state).Handle(new RedoCommand());
         Assert.AreEqual(15, Rect(state).X);
         Assert.AreEqual(initial + 3, state.Revision);
         Assert.AreEqual(3, documentEvents);
@@ -113,7 +108,7 @@ public sealed class DocumentTransactionTests
         var state = CreateState();
         var move = new UpdateElementHandler(state);
         await move.Handle(new UpdateElementCommand("a", 5, 0));
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         var revision = state.Revision;
         await move.Handle(new UpdateElementCommand("a", 0, 0));
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
@@ -137,7 +132,7 @@ public sealed class DocumentTransactionTests
 
         Assert.AreEqual(25, Rect(state).X);
         Assert.AreEqual(1, state.History.UndoCount);
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.AreEqual(10, Rect(state).X);
     }
 
@@ -167,7 +162,7 @@ public sealed class DocumentTransactionTests
         Assert.IsEmpty(state.SelectedElementIds);
         Assert.IsNull(state.Document!.FindById("a"));
 
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.IsNotNull(state.Document!.FindById("a"));
         Assert.IsEmpty(state.SelectedElementIds);
         Assert.IsNull(state.SelectedElementId);
@@ -255,15 +250,13 @@ public sealed class DocumentTransactionTests
                 await move.Handle(new UpdateElementCommand("a", 5, 0));
                 break;
             case "selection":
-                state.SelectedElementIds = ["b"];
-                state.SelectedElementId = "b";
-                state.NotifyStateChanged();
+                state.SetSelection(["b"], "b");
                 break;
             case "load":
                 state.LoadDocument(state.Document!);
                 break;
             case "undo":
-                await new UndoHandler(state, state.History).Handle(new UndoCommand());
+                await new UndoHandler(state).Handle(new UndoCommand());
                 break;
         }
 

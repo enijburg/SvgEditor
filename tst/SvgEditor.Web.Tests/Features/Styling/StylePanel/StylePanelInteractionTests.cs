@@ -16,8 +16,8 @@ public sealed class StylePanelInteractionTests
         element.Attributes["fill"] = "#ff0000";
         if (conflictingCss)
             element.Attributes["style"] = "fill: red";
-        var state = new EditorState { Document = new SvgDocument { Elements = [element] } };
-        state.SelectedElementIds = ["a"];
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [element] });
+        state.SetSelection(["a"]);
         await using var host = new ComponentTestHost(state);
         var panel = await host.MountAsync<SvgEditor.Web.Features.Styling.StylePanel.StylePanel>();
         await panel.DispatchAsync(node => node.Attr("type") == "color", "onchange",
@@ -27,8 +27,7 @@ public sealed class StylePanelInteractionTests
         Assert.AreEqual(conflictingCss, (await panel.SnapshotAsync()).Text.Contains("controlled by imported inline CSS", StringComparison.Ordinal));
         await host.InvokeAsync(() =>
         {
-            state.SelectedElementIds.Clear();
-            state.NotifyStateChanged();
+            state.SetSelection([]);
         });
         Assert.IsFalse((await panel.SnapshotAsync()).AllNodes.Any(node => node.Attr("type") == "color"));
     }
@@ -38,11 +37,8 @@ public sealed class StylePanelInteractionTests
     [DataRow("")]
     public async Task EmptyColorChangeDoesNotCreateHistory(string? color)
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Elements = [new SvgRect { Id = "a", Width = 30, Height = 20 }] }
-        };
-        state.SelectedElementIds = ["a"];
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [new SvgRect { Id = "a", Width = 30, Height = 20 }] });
+        state.SetSelection(["a"]);
         await using var host = new ComponentTestHost(state);
         var panel = await host.MountAsync<SvgEditor.Web.Features.Styling.StylePanel.StylePanel>();
         await panel.DispatchAsync(node => node.Attr("type") == "color", "onchange", new ChangeEventArgs { Value = color });

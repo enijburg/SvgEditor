@@ -6,10 +6,7 @@ namespace SvgEditor.Web.Tests.Features.Canvas.UpdateElement;
 [TestClass]
 public sealed class UpdateMultipleElementsHandlerTests
 {
-    private static EditorState CreateState(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Elements = [.. elements] }
-    };
+    private static EditorState CreateState(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Elements = [.. elements] });
 
     [TestMethod]
     public async Task Handle_MovesMultipleElements()
@@ -46,7 +43,7 @@ public sealed class UpdateMultipleElementsHandlerTests
     [TestMethod]
     public async Task Handle_NoDocument_Throws()
     {
-        var state = new EditorState { Document = null };
+        var state = EditorStateFixture.Create(document: null);
         var handler = new UpdateMultipleElementsHandler(state);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(

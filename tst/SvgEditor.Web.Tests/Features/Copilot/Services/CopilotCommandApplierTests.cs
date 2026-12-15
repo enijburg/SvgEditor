@@ -26,10 +26,7 @@ public sealed class CopilotCommandApplierTests
                 ["marker-end"] = "url(#arrowhead)"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Elements = [defs, line] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [defs, line] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -58,10 +55,7 @@ public sealed class CopilotCommandApplierTests
                 ["stroke"] = "#000000"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Elements = [line] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [line] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -101,10 +95,7 @@ public sealed class CopilotCommandApplierTests
                 ["marker-end"] = "url(#arrowhead)"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Elements = [defs, line1, line2] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Elements = [defs, line1, line2] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -146,10 +137,7 @@ public sealed class CopilotCommandApplierTests
                 ["x"] = "300", ["y"] = "200", ["width"] = "100", ["height"] = "60"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -191,10 +179,7 @@ public sealed class CopilotCommandApplierTests
                 ["x"] = "50", ["y"] = "50", ["width"] = "100", ["height"] = "60"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [r1] });
         var applier = new CopilotCommandApplier(state);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => applier.ApplyCommandsAsync(
@@ -316,10 +301,7 @@ public sealed class CopilotCommandApplierTests
                 ["x"] = "300", ["y"] = "200", ["width"] = "100", ["height"] = "60"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -410,10 +392,7 @@ public sealed class CopilotCommandApplierTests
                 ["x"] = "300", ["y"] = "200", ["width"] = "100", ["height"] = "60"
             }
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [r1, r2] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -568,10 +547,7 @@ public sealed class CopilotCommandApplierTests
             Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20" },
             Content = "Label"
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [line, text] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [line, text] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -604,10 +580,7 @@ public sealed class CopilotCommandApplierTests
             Attributes = new Dictionary<string, string> { ["x"] = "0", ["y"] = "0" },
             Content = "Arrow label"
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [arrow, text] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [arrow, text] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -637,10 +610,7 @@ public sealed class CopilotCommandApplierTests
             Attributes = new Dictionary<string, string> { ["x"] = "10", ["y"] = "20" },
             Content = "Label"
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [rect, text] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [rect, text] });
         var applier = new CopilotCommandApplier(state);
 
         await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => applier.ApplyCommandsAsync(
@@ -673,10 +643,7 @@ public sealed class CopilotCommandApplierTests
             Attributes = new Dictionary<string, string> { ["x"] = "0", ["y"] = "-5" },
             Content = "Arrow label"
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [line, text] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [line, text] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(
@@ -726,10 +693,7 @@ public sealed class CopilotCommandApplierTests
             Attributes = new Dictionary<string, string> { ["x"] = "0", ["y"] = "0" },
             Content = "Arrow label"
         };
-        var state = new EditorState
-        {
-            Document = new SvgDocument { Width = 800, Height = 600, Elements = [arrow, text] }
-        };
+        var state = EditorStateFixture.Create(document: new SvgDocument { Width = 800, Height = 600, Elements = [arrow, text] });
         var applier = new CopilotCommandApplier(state);
 
         await applier.ApplyCommandsAsync(

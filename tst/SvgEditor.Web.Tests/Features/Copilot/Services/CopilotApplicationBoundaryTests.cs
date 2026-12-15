@@ -15,10 +15,7 @@ public sealed class CopilotApplicationBoundaryTests
     private static SvgRect Rect(string id, double x = 30) =>
         new() { Id = id, X = x, Y = 40, Width = 60, Height = 40 };
 
-    private static EditorState State(params SvgElement[] elements) => new()
-    {
-        Document = new SvgDocument { Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements] }
-    };
+    private static EditorState State(params SvgElement[] elements) => EditorStateFixture.Create(document: new SvgDocument { Width = 400, Height = 300, ViewBox = "0 0 400 300", Elements = [.. elements] });
 
     private static SvgDocument Doc(EditorState state) => state.Document!;
 
@@ -32,7 +29,7 @@ public sealed class CopilotApplicationBoundaryTests
     public async Task Alignment_PreviewApplyAndUndoUseCanvasGeometry(string alignment, double x, double y)
     {
         var state = State(Rect("a"));
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         var original = Doc(state).DeepClone();
         var context = new EditorContextBuilder(state).Build();
         var revision = state.Revision;
@@ -49,7 +46,7 @@ public sealed class CopilotApplicationBoundaryTests
         Assert.AreEqual(revision + 1, state.Revision);
         Assert.AreEqual(1, state.History.UndoCount);
 
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.IsTrue(original.ContentEquals(Doc(state)));
     }
 
@@ -63,7 +60,7 @@ public sealed class CopilotApplicationBoundaryTests
             Children = [Rect("a")]
         };
         var state = State(group);
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         var applier = new CopilotCommandApplier(state);
         Assert.IsTrue(await applier.ApplyCommandsAsync([new AlignSelectionCommand { Alignment = "right" }],
             "Align right", new EditorContextBuilder(state).Build()));
@@ -78,7 +75,7 @@ public sealed class CopilotApplicationBoundaryTests
         var id = await new CreateConnectorHandler(state).Handle(new CreateConnectorCommand(
             new ConnectorDefinition("a", "b", ConnectorAnchor.Right, ConnectorAnchor.Left, ConnectorRoutingMode.Straight)));
         var before = ((SvgPath)Doc(state).FindById(id)!).D;
-        state.SelectedElementIds = ["a", id];
+        state.SetSelection(["a", id]);
         var applier = new CopilotCommandApplier(state);
         Assert.IsTrue(await applier.ApplyCommandsAsync([new AlignSelectionCommand { Alignment = "left" }], "Align"));
         Assert.AreEqual(new BoundingBox(0, 40, 60, 40), SvgGeometry.Bounds(Doc(state), "a"));
@@ -91,7 +88,7 @@ public sealed class CopilotApplicationBoundaryTests
     public async Task MoveSelectionAndFill_AreOneApprovedTransaction()
     {
         var state = State(Rect("a"), Rect("b", 200));
-        state.SelectedElementIds = ["a", "b"];
+        state.SetSelection(["a", "b"]);
         var context = new EditorContextBuilder(state).Build();
         var original = Doc(state).DeepClone();
         SvgCommand[] commands =
@@ -107,7 +104,7 @@ public sealed class CopilotApplicationBoundaryTests
         Assert.AreEqual("#123456", Doc(state).FindById("b")!.Attributes["fill"]);
         Assert.AreEqual(1, state.History.UndoCount);
 
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.IsTrue(original.ContentEquals(Doc(state)));
     }
 
@@ -118,13 +115,13 @@ public sealed class CopilotApplicationBoundaryTests
     public async Task Alignment_InvalidSelectionRollsBackEarlierCommands(string scenario)
     {
         var state = State(Rect("a"), new SvgUnknown("defs") { Id = "opaque" });
-        state.SelectedElementIds = scenario switch
+        state.SetSelection(scenario switch
         {
             "empty-selection" => [],
             "unbounded-element" => ["opaque"],
             "missing-selection" => ["missing"],
             _ => throw new ArgumentOutOfRangeException(nameof(scenario))
-        };
+        });
         var original = Doc(state).DeepClone();
         var revision = state.Revision;
         var applier = new CopilotCommandApplier(state);
@@ -140,7 +137,7 @@ public sealed class CopilotApplicationBoundaryTests
     public async Task InvalidAlignment_RollsBackEvenForInternalCallerWithoutPlan()
     {
         var state = State(Rect("a"));
-        state.SelectedElementIds = ["a"];
+        state.SetSelection(["a"]);
         var original = Doc(state).DeepClone();
         await Assert.ThrowsExactlyAsync<ArgumentException>(() => new CopilotCommandApplier(state).ApplyCommandsAsync(
             [new SetFillCommand { ElementId = "a", Fill = "#123456" }, new AlignSelectionCommand { Alignment = "diagonal" }],
@@ -161,7 +158,7 @@ public sealed class CopilotApplicationBoundaryTests
     [TestMethod]
     public void EmptyDocumentContext_ContainsNoGeometryAndCannotBeCurrent()
     {
-        var state = new EditorState { SelectedElementIds = ["stale"] };
+        var state = EditorStateFixture.Create(selectedIds: ["stale"]);
         var builder = new EditorContextBuilder(state);
         var context = builder.Build();
         Assert.AreEqual(state.DocumentId, context.DocumentId);
@@ -201,7 +198,7 @@ public sealed class CopilotApplicationBoundaryTests
         Assert.AreEqual(new SvgPoint(x1, y1), path.Start);
         Assert.AreEqual(new SvgPoint(x2, y2), path.End);
 
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.IsTrue(original.ContentEquals(Doc(state)));
     }
 
@@ -300,7 +297,7 @@ public sealed class CopilotApplicationBoundaryTests
         Assert.AreEqual("green", (string?)Marker("unused").Elements().Single().Attribute("fill"));
         Assert.AreEqual("red", (string?)Marker("gradient").Elements().Single().Attribute("stop-color"));
 
-        await new UndoHandler(state, state.History).Handle(new UndoCommand());
+        await new UndoHandler(state).Handle(new UndoCommand());
         Assert.IsTrue(original.ContentEquals(Doc(state)));
     }
 

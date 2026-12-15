@@ -61,14 +61,11 @@ public sealed class WorkspaceInteractionTests
     [TestMethod]
     public async Task ImportedViewportWithoutDimensions_DoesNotInventWidthOrHeight()
     {
-        var state = new EditorState
-        {
-            Document = new SvgDocument
+        var state = EditorStateFixture.Create(document: new SvgDocument
             {
                 Width = 0, Height = 0, ViewBox = "-10 20 400 300",
                 Elements = [new SvgRect { Id = "a", Width = 40, Height = 30 }]
-            }
-        };
+            });
         await using var host = new ComponentTestHost(state);
         var canvas = await host.MountAsync<CanvasComponent>();
         var svg = (await canvas.SnapshotAsync()).AllNodes.Single(node => node.Attr("id") == "canvas-svg");

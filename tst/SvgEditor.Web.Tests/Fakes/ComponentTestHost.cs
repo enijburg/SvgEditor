@@ -39,7 +39,6 @@ internal sealed class ComponentTestHost : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(State);
-        services.AddSingleton(State.History);
         services.AddSingleton<IJSRuntime>(Js);
         services.AddSingleton<IStorageService>(storage ?? new InMemoryStorageService());
         services.AddSingleton(provider => new AutoSaveService(State,
